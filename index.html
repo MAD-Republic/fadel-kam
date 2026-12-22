@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b0d10">
+<meta name="description" content="فاضل كام — ميزانية شخصية بسيطة: فاضل لك كام النهاردة، وكام لحد آخر الشهر.">
+<meta name="robots" content="noindex">
+<title>فاضل كام</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon.svg">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<div id="app">
+  <section id="screen-setup" hidden></section>
+
+  <main id="screen-main" hidden>
+    <div id="view-home" class="view"></div>
+    <div id="view-expenses" class="view" hidden></div>
+    <div id="view-settings" class="view" hidden></div>
+  </main>
+
+  <button id="fab" data-act="open-sheet" hidden>+ مصروف</button>
+
+  <nav id="tabbar" hidden>
+    <button data-tab="home"><span class="ti">🏠</span>الرئيسية</button>
+    <button data-tab="expenses"><span class="ti">🧾</span>المصاريف</button>
+    <button data-tab="settings"><span class="ti">⚙️</span>الإعدادات</button>
+  </nav>
+
+  <div id="sheet" hidden></div>
+  <div id="modal" hidden></div>
+  <div id="toast" hidden></div>
+</div>
+<script src="calc.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,141 @@
+/* اختبارات حساب فاضل كام — node tests/calc.test.js */
+var C = require('../calc.js');
+var assert = require('assert');
+
+var fails = 0;
+function check(name, got, want) {
+  var ok;
+  if (typeof want === 'number' && typeof got === 'number') { ok = Math.abs(got - want) < 1e-9; }
+  else { ok = got === want; }
+  if (!ok) { fails++; console.log('FAIL  ' + name + '\n      got  ' + got + '\n      want ' + want); }
+  else { console.log('ok    ' + name + '  =  ' + got); }
+}
+
+function st(y, m, d) { return new Date(y, m - 1, d, 12, 0, 0); } // منتصف اليوم بتوقيت الجهاز
+
+function baseState() {
+  return {
+    salary: 12000,
+    payday: 25,
+    fixed: [
+      { name: 'كهربا', amount: 400, kind: 'bill' },
+      { name: 'غاز', amount: 60, kind: 'bill' },
+      { name: 'نت', amount: 300, kind: 'bill' },
+      { name: 'موبايل', amount: 150, kind: 'bill' },
+      { name: 'قسط التلاجة', amount: 1200, kind: 'installment' },
+      { name: 'جمعية', amount: 500, kind: 'gam3eya' }
+    ],
+    expenses: [
+      { ts: st(2026, 12, 22, 9).toISOString(), amount: 250, cat: 'food' },   // النهاردة
+      { ts: st(2026, 12, 21, 20).toISOString(), amount: 120, cat: 'transport' }, // امبارح
+      { ts: st(2026, 12, 20, 18).toISOString(), amount: 400, cat: 'home' },  // أول الدورة
+      { ts: st(2026, 11, 10, 12).toISOString(), amount: 9999, cat: 'other' } // دورة قديمة: لازم تتجاهل
+    ]
+  };
+}
+
+console.log('--- 1) منتصف الدورة: 22 ديسمبر، القبض 25 ---');
+var s = C.summary(baseState(), st(2026, 12, 22));
+check('بداية الدورة', new Date(s.cycleStart).toISOString().slice(0, 10), '2026-11-25');
+check('نهاية الدورة (غير داخلة)', new Date(s.cycleEnd).toISOString().slice(0, 10), '2026-12-25');
+check('آخر يوم في الدورة', new Date(s.lastDay).toISOString().slice(0, 10), '2026-12-24');
+check('طول الدورة بالأيام', s.cycleDays, 30);
+check('اليوم رقم كام في الدورة', s.dayIndex, 28);
+check('باقي أيام (شاملة النهاردة)', s.daysLeft, 3);
+check('الثابت الشهري', s.fixedTotal, 2610);
+check('فواتير بس', s.fixedBills, 910);
+check('أقساط بس', s.fixedInstallments, 1200);
+check('جمعية بس', s.fixedGam3eya, 500);
+check('المتاح بعد الثابت', s.spendable, 9390);
+check('مصروف الدورة (بدون القديم)', s.spent, 770);
+check('عدد مصاريف الدورة', s.expenseCount, 3);
+check('مصروف النهاردة', s.spentToday, 250);
+check('مصروف قبل النهاردة', s.spentBefore, 520);
+check('فاضل لحد آخر الدورة', s.remaining, 8620);
+check('نصيب اليوم (8620/3)', s.dailyAllowance, 2873.3333333333335);
+check('نصيب النهاردة قبل ما يصرف (9390-520)/3', s.todayAllowance, 2956.6666666666665);
+check('الحالة', s.level, 'ok');
+
+console.log('\n--- 2) تعدى نصيب النهاردة ---');
+var s2state = baseState();
+s2state.expenses.push({ ts: st(2026, 12, 22, 21).toISOString(), amount: 3000, cat: 'fun' });
+var s2 = C.summary(s2state, st(2026, 12, 22));
+check('مصروف النهاردة', s2.spentToday, 3250);
+check('فاضل', s2.remaining, 5620);
+check('نصيب اليوم الجديد', s2.dailyAllowance, 1873.3333333333333);
+check('الحالة', s2.level, 'today-over');
+check('التعدي', s2.overBy, 293.3333333333335);
+
+console.log('\n--- 3) خلص الفلوس ---');
+var s3state = baseState();
+s3state.expenses.push({ ts: st(2026, 12, 22, 22).toISOString(), amount: 9000, cat: 'other' });
+var s3 = C.summary(s3state, st(2026, 12, 22));
+check('فاضل', s3.remaining, -380);
+check('الحالة', s3.level, 'over');
+check('متأخر بـ', s3.overBy, 380);
+
+console.log('\n--- 4) آخر يوم في الدورة (24 ديسمبر) ---');
+var s4 = C.summary(baseState(), st(2026, 12, 24));
+check('باقي أيام', s4.daysLeft, 1);
+check('نصيب اليوم = الفاضل كله', s4.dailyAllowance, s4.remaining);
+
+console.log('\n--- 5) يوم القبض نفسه (25 ديسمبر) = دورة جديدة ---');
+var s5 = C.summary(baseState(), st(2026, 12, 25));
+check('بداية الدورة', new Date(s5.cycleStart).toISOString().slice(0, 10), '2026-12-25');
+check('نهاية الدورة', new Date(s5.cycleEnd).toISOString().slice(0, 10), '2027-01-25');
+check('طول الدورة', s5.cycleDays, 31);
+check('باقي أيام', s5.daysLeft, 31);
+check('مصروف الدورة الجديدة', s5.spent, 0);
+check('نصيب اليوم', s5.dailyAllowance, 9390 / 31);
+
+console.log('\n--- 6) قبض 31 في فبراير (القص على آخر الشهر) ---');
+var feb = { salary: 10000, payday: 31, fixed: [], expenses: [] };
+var f1 = C.summary(feb, st(2026, 2, 27));
+check('قبل القبض: البداية', new Date(f1.cycleStart).toISOString().slice(0, 10), '2026-01-31');
+check('قبل القبض: النهاية', new Date(f1.cycleEnd).toISOString().slice(0, 10), '2026-02-28');
+var f2 = C.summary(feb, st(2026, 2, 28));
+check('يوم القبض المقصوص: البداية', new Date(f2.cycleStart).toISOString().slice(0, 10), '2026-02-28');
+check('يوم القبض المقصوص: النهاية', new Date(f2.cycleEnd).toISOString().slice(0, 10), '2026-03-31');
+check('باقي أيام فبراير', f2.daysLeft, 31);
+var f3 = C.summary(feb, st(2026, 3, 30));
+check('آخر يوم في دورة فبراير', f3.daysLeft, 1);
+check('بداية دورة 30 مارس', new Date(f3.cycleStart).toISOString().slice(0, 10), '2026-02-28');
+
+console.log('\n--- 7) عبور السنة: 2 يناير 2027 والقبض 25 ---');
+var y1 = C.summary(baseState(), st(2027, 1, 2));
+check('البداية', new Date(y1.cycleStart).toISOString().slice(0, 10), '2026-12-25');
+check('النهاية', new Date(y1.cycleEnd).toISOString().slice(0, 10), '2027-01-25');
+check('باقي أيام', y1.daysLeft, 23);
+
+console.log('\n--- 8) القبض أول الشهر ---');
+var p1 = C.summary({ salary: 5000, payday: 1, fixed: [], expenses: [] }, st(2026, 12, 22));
+check('البداية', new Date(p1.cycleStart).toISOString().slice(0, 10), '2026-12-01');
+check('النهاية', new Date(p1.cycleEnd).toISOString().slice(0, 10), '2027-01-01');
+check('باقي أيام', p1.daysLeft, 10);
+check('نصيب اليوم', p1.dailyAllowance, 500);
+
+console.log('\n--- 9) دورة 28 يوم (قبض 1 فبراير) ---');
+var p2 = C.summary({ salary: 5600, payday: 1, fixed: [], expenses: [] }, st(2026, 2, 10));
+check('طول الدورة', p2.cycleDays, 28);
+check('نصيب اليوم', p2.dailyAllowance, 5600 / 19);
+
+console.log('\n--- 10) مصاريف برة الدورة ما بتتحسبش ---');
+var out = baseState();
+out.expenses.push({ ts: st(2026, 12, 26, 10).toISOString(), amount: 500, cat: 'other' }); // بعد نهاية الدورة
+var s10 = C.summary(out, st(2026, 12, 22));
+check('مصروف الدورة', s10.spent, 770);
+check('قائمة الدورة', C.expensesInCycle(out, st(2026, 12, 22)).length, 3);
+
+console.log('\n--- 11) مفيش مصاريف خالص ---');
+var s11 = C.summary({ salary: 9300, payday: 25, fixed: [], expenses: [] }, st(2026, 12, 22));
+check('نصيب اليوم', s11.dailyAllowance, 3100);
+check('الحالة', s11.level, 'ok');
+
+console.log('\n--- 12) الثابت أكبر من الراتب ---');
+var s12 = C.summary({ salary: 2000, payday: 25, fixed: [{ amount: 2500, kind: 'bill' }], expenses: [] }, st(2026, 12, 22));
+check('فاضل', s12.remaining, -500);
+check('نصيب اليوم سالب', s12.dailyAllowance, -500 / 3);
+check('الحالة', s12.level, 'over');
+
+console.log(fails === 0 ? '\nكل الاختبارات نجحت' : '\nفيه ' + fails + ' اختبار فشل');
+process.exit(fails === 0 ? 0 : 1);

@@ -1,0 +1,21 @@
+{
+  "name": "فاضل كام",
+  "short_name": "فاضل كام",
+  "description": "ميزانية شخصية بسيطة — فاضل لك كام النهاردة وكام لحد آخر الشهر.",
+  "lang": "ar",
+  "dir": "rtl",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#0b0d10",
+  "theme_color": "#0b0d10",
+  "icons": [
+    {
+      "src": "icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}

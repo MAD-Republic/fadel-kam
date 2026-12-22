@@ -1,0 +1,111 @@
+name: بناء APK أندرويد
+
+# يبني APK (debug) مع كل push على main، وكمان يدويًا من تبويب Actions.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: android-apk-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: تجهيز جافا 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: تجهيز Android SDK (الموجود على الـ runner)
+        run: |
+          set -e
+          SDK="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          echo "SDK=$SDK"
+          SM=$(ls -d "$SDK"/cmdline-tools/*/bin/sdkmanager | sort -V | tail -1)
+          echo "sdkmanager=$SM"
+          yes | "$SM" --licenses > /dev/null 2>&1 || true
+          if [ ! -d "$SDK/platforms/android-34" ]; then "$SM" "platforms;android-34" > /dev/null; fi
+          if [ ! -d "$SDK/build-tools/34.0.0" ]; then "$SM" "build-tools;34.0.0" > /dev/null; fi
+          echo "ANDROID_HOME=$SDK" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK" >> "$GITHUB_ENV"
+          ls "$SDK/platforms" "$SDK/build-tools"
+
+      - name: نسخ ملفات الموقع جوه التطبيق
+        run: |
+          set -e
+          mkdir -p android/app/src/main/assets/www
+          cp index.html app.css app.js calc.js sw.js manifest.webmanifest icon.svg android/app/src/main/assets/www/
+          echo "--- الملفات اللي دخلت الـ APK ---"
+          find android/app/src/main/assets/www -type f -exec ls -l {} \;
+
+      # مفتاح توقيع ثابت بين التشغيلات، عشان النسخ الجديدة تتركب فوق القديمة
+      - name: استرجاع مفتاح التوقيع
+        uses: actions/cache@v4
+        with:
+          path: ~/.android/debug.keystore
+          key: fadelkam-debug-keystore-v1
+
+      - name: إنشاء مفتاح التوقيع لو مش موجود
+        run: |
+          set -e
+          if [ ! -f "$HOME/.android/debug.keystore" ]; then
+            mkdir -p "$HOME/.android"
+            keytool -genkeypair -v -keystore "$HOME/.android/debug.keystore" \
+              -storepass android -keypass android -alias androiddebugkey \
+              -keyalg RSA -keysize 2048 -validity 10000 \
+              -dname "CN=Android Debug,O=Android,C=US"
+          else
+            echo "المفتاح موجود من تشغيل سابق"
+          fi
+
+      - name: تجهيز Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.7"
+
+      - name: بناء الـ APK
+        run: gradle -p android assembleDebug --no-daemon --stacktrace
+
+      - name: فحص الـ APK قبل الرفع
+        run: |
+          set -e
+          APK=$(ls android/app/build/outputs/apk/debug/*.apk | head -1)
+          echo "APK: $APK"
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          "$BT/aapt2" dump badging "$APK" | head -20
+          echo "--- صلاحيات التطبيق (لازم تطلع فاضية) ---"
+          "$BT/aapt2" dump permissions "$APK" || true
+          unzip -l "$APK" | grep -E "assets/www|AndroidManifest|classes.dex" || true
+
+      - name: رفع الـ APK كـ artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: fadelkam-debug-apk
+          path: android/app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+          retention-days: 30
+
+      # لينك تحميل ثابت: github.com/MAD-Republic/fadel-kam/releases/download/apk-latest/fadel-kam-debug.apk
+      - name: نشر آخر نسخة كـ Release
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -e
+          APK=$(ls android/app/build/outputs/apk/debug/*.apk | head -1)
+          cp "$APK" fadel-kam-debug.apk
+          gh release view apk-latest > /dev/null 2>&1 || \
+            gh release create apk-latest --title "فاضل كام — آخر نسخة APK" \
+              --notes "أحدث APK مبني من آخر كود على main. نزّل الملف وثبّته على الأندرويد."
+          gh release upload apk-latest fadel-kam-debug.apk --clobber
+          echo "تم رفع الـ APK على release apk-latest"
