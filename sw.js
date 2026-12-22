@@ -1,5 +1,5 @@
 /* فاضل كام — كاش أوفلاين لنسخة الويب */
-var CACHE = 'fadelkam-v1';
+var CACHE = 'fadelkam-v2';
 var ASSETS = ['./', './index.html', './app.css', './app.js', './calc.js', './manifest.webmanifest', './icon.svg'];
 
 self.addEventListener('install', function (e) {

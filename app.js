@@ -59,6 +59,13 @@
   }
   function inputVal(v) { return (v === '' || v === null || v === undefined) ? '' : fmt(v); }
 
+  function daysText(n) {
+    if (n === 1) { return 'يوم واحد'; }
+    if (n === 2) { return 'يومين'; }
+    if (n >= 3 && n <= 10) { return n + ' أيام'; }
+    return n + ' يوم';
+  }
+
   /* ---------------- الحالة ---------------- */
 
   function blank() {
@@ -245,7 +252,7 @@
         '</div>';
     });
     html += '<button class="add-row" data-act="add-annual">+ أضف مصروف سنوي</button>' +
-      '<p class="card-hint" style="margin:8px 0 0">رمضان والعيد بيمشوا في التقويم الهجري، فبيتقدموا حوالي 11 يوم كل سنة — ظبط الشهر لما يقربوا.</p>' +
+      '<p class="card-hint" style="margin:8px 0 0">رمضان والعيد بيمشوا في التقويم الهجري، فبيتقدموا حوالي 11 يوم كل سنة. ظبط الشهر لما يقربوا.</p>' +
       '</div>';
     return html;
   }
@@ -293,7 +300,7 @@
     var left = salary - fixed;
     el.innerHTML = 'الثابت كل شهر: <b>' + money(fixed) + ' ج.م</b><br>' +
       'فاضل للصرف في الشهر: <b>' + money(left) + ' ج.م</b>' +
-      (left < 0 ? '<br><span style="color:#f0605a">الثابت أكبر من الراتب — راجع الأرقام.</span>' : '');
+      (left < 0 ? '<br><span style="color:#f0605a">الثابت أكبر من الراتب. راجع الأرقام.</span>' : '');
   }
 
   /* ---------------- الرئيسية ---------------- */
@@ -312,7 +319,7 @@
       '</div>';
 
     if (s.level === 'over') {
-      html += '<div class="banner over"><span class="ico">⚠️</span><div>خلصت المتاح للشهر كله. متأخر بـ <b>' + money(s.overBy) + ' ج.م</b> — قلل الصرف أو راجع الثابت.</div></div>';
+      html += '<div class="banner over"><span class="ico">⚠️</span><div>خلصت المتاح للشهر كله. متأخر بـ <b>' + money(s.overBy) + ' ج.م</b>. قلل الصرف أو راجع الثابت.</div></div>';
     } else if (s.level === 'today-over') {
       html += '<div class="banner warn"><span class="ico">👀</span><div>صرفت النهاردة أكتر من نصيب اليوم بـ <b>' + money(s.overBy) + ' ج.م</b>. بكرة النصيب هيقل.</div></div>';
     }
@@ -320,7 +327,7 @@
     html += '<div class="hero' + (neg ? ' neg' : '') + '">' +
       '<div class="hero-label">فاضل لك النهاردة</div>' +
       '<div class="hero-amount"><span class="v">' + fmt(daily, 0) + '</span><span class="cur">ج.م</span></div>' +
-      '<div class="hero-sub">' + (s.daysLeft === 1 ? 'آخر يوم في الدورة — ده كل اللي فاضل' : 'الفاضل بعد الثابت ÷ ' + s.daysLeft + ' يوم باقية') + '</div>' +
+      '<div class="hero-sub">' + (s.daysLeft === 1 ? 'آخر يوم في الدورة، ده كل اللي فاضل' : 'الفاضل بعد الثابت مقسوم على ' + daysText(s.daysLeft)) + '</div>' +
       '</div>';
 
     html += '<div class="stats">' +
@@ -457,7 +464,7 @@
 
     html += '<div class="card">' +
       '<div class="card-title">عن التطبيق</div>' +
-      '<p class="about"><b>فاضل كام</b> — ميزانية شخصية بسيطة. الرقم الكبير هو الفاضل لك النهاردة: الراتب ناقص الثابت (فواتير + أقساط + جمعية + جانبي + أطفال) ناقص المصروف السنوي المستحق في الدورة، ناقص اللي صرفته، مقسوم على الأيام الباقية.<br><br>' +
+      '<p class="about"><b>فاضل كام</b>: ميزانية شخصية بسيطة. الرقم الكبير هو الفاضل لك النهاردة: الراتب ناقص الثابت (فواتير + أقساط + جمعية + جانبي + أطفال) ناقص المصروف السنوي المستحق في الدورة، ناقص اللي صرفته، مقسوم على الأيام الباقية.<br><br>' +
       'مفيش حساب، مفيش إعلانات، ومفيش أي اتصال بالإنترنت. الإصدار 1.0</p>' +
       '</div>';
 
