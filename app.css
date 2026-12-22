@@ -386,3 +386,17 @@ input:focus, select:focus, textarea:focus { border-color: var(--accent); }
   background: var(--card-2); color: var(--muted);
   display: grid; place-items: center; font-size: 18px; line-height: 1;
 }
+
+/* على الموبايل: صف المصروف السنوي بيبقى سطرين عشان الاسم يبان */
+@media (max-width: 520px) {
+  .annual-row {
+    grid-template-columns: 1fr 1fr 38px;
+    grid-template-areas:
+      "name name del"
+      "amt month month";
+  }
+  .annual-row input[data-field="annual-name"] { grid-area: name; }
+  .annual-row input[data-field="annual-amount"] { grid-area: amt; }
+  .annual-row select[data-field="annual-month"] { grid-area: month; }
+  .annual-row .del { grid-area: del; }
+}
