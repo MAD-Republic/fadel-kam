@@ -1,5 +1,7 @@
-/* فاضل كام — كاش أوفلاين لنسخة الويب */
-var CACHE = 'fadelkam-v2';
+/* فاضل كام — كاش أوفلاين لنسخة الويب.
+   التنقل: شبكة الأول (عشان التحديثات توصل)، وكاش لو مفيش نت.
+   الملفات: كاش فورًا وحدّث في الخلفية (stale-while-revalidate). */
+var CACHE = 'fadelkam-v3';
 var ASSETS = ['./', './index.html', './app.css', './app.js', './calc.js', './manifest.webmanifest', './icon.svg'];
 
 self.addEventListener('install', function (e) {
@@ -34,6 +36,14 @@ self.addEventListener('fetch', function (e) {
   }
 
   e.respondWith(
-    caches.match(req).then(function (hit) { return hit || fetch(req); })
+    caches.open(CACHE).then(function (cache) {
+      return cache.match(req).then(function (hit) {
+        var fresh = fetch(req).then(function (res) {
+          if (res && res.ok) { cache.put(req, res.clone()); }
+          return res;
+        }).catch(function () { return hit; });
+        return hit || fresh;
+      });
+    })
   );
 });
