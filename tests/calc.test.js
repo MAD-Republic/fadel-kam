@@ -17,19 +17,33 @@ function baseState() {
   return {
     salary: 12000,
     payday: 25,
+    household: 'family',
+    people: 4,
+    children: [
+      { name: 'مالك', age: 12, cost: 600 },
+      { name: 'سفيان', age: 8, cost: 400 }
+    ],
+    childTotal: '',
     fixed: [
       { name: 'كهربا', amount: 400, kind: 'bill' },
       { name: 'غاز', amount: 60, kind: 'bill' },
       { name: 'نت', amount: 300, kind: 'bill' },
       { name: 'موبايل', amount: 150, kind: 'bill' },
       { name: 'قسط التلاجة', amount: 1200, kind: 'installment' },
-      { name: 'جمعية', amount: 500, kind: 'gam3eya' }
+      { name: 'جمعية', amount: 500, kind: 'gam3eya' },
+      { name: 'خروجات', amount: 300, kind: 'side' },
+      { name: 'صيانة', amount: 200, kind: 'side' }
+    ],
+    annual: [
+      { name: 'مصاريف المدرسة', amount: 6000, month: 9 },
+      { name: 'رمضان', amount: 2000, month: 2 },
+      { name: 'العيد', amount: 1500, month: 3 }
     ],
     expenses: [
-      { ts: st(2026, 12, 22, 9).toISOString(), amount: 250, cat: 'food' },   // النهاردة
-      { ts: st(2026, 12, 21, 20).toISOString(), amount: 120, cat: 'transport' }, // امبارح
-      { ts: st(2026, 12, 20, 18).toISOString(), amount: 400, cat: 'home' },  // أول الدورة
-      { ts: st(2026, 11, 10, 12).toISOString(), amount: 9999, cat: 'other' } // دورة قديمة: لازم تتجاهل
+      { ts: st(2026, 12, 22, 9).toISOString(), amount: 250, cat: 'food' },        // النهاردة
+      { ts: st(2026, 12, 21, 20).toISOString(), amount: 120, cat: 'transport' },  // امبارح
+      { ts: st(2026, 12, 20, 18).toISOString(), amount: 400, cat: 'home' },       // أول الدورة
+      { ts: st(2026, 11, 10, 12).toISOString(), amount: 9999, cat: 'other' }      // دورة قديمة: تتجاهل
     ]
   };
 }
@@ -42,18 +56,24 @@ check('آخر يوم في الدورة', new Date(s.lastDay).toISOString().slice
 check('طول الدورة بالأيام', s.cycleDays, 30);
 check('اليوم رقم كام في الدورة', s.dayIndex, 28);
 check('باقي أيام (شاملة النهاردة)', s.daysLeft, 3);
-check('الثابت الشهري', s.fixedTotal, 2610);
+check('الثابت كله (فواتير+أقساط+جمعية+جانبي+أطفال)', s.fixedTotal, 4110);
 check('فواتير بس', s.fixedBills, 910);
 check('أقساط بس', s.fixedInstallments, 1200);
 check('جمعية بس', s.fixedGam3eya, 500);
-check('المتاح بعد الثابت', s.spendable, 9390);
+check('مصروفات جانبية بس', s.fixedSide, 500);
+check('مصاريف الأطفال', s.childrenTotal, 1000);
+check('عدد الأطفال', s.childrenCount, 2);
+check('عدد الأفراد', s.people, 4);
+check('نوع البيت', s.household, 'family');
+check('مفيش مصروف سنوي في الدورة دي', s.annualDue, 0);
+check('المتاح بعد الثابت', s.spendable, 7890);
 check('مصروف الدورة (بدون القديم)', s.spent, 770);
 check('عدد مصاريف الدورة', s.expenseCount, 3);
 check('مصروف النهاردة', s.spentToday, 250);
 check('مصروف قبل النهاردة', s.spentBefore, 520);
-check('فاضل لحد آخر الدورة', s.remaining, 8620);
-check('نصيب اليوم (8620/3)', s.dailyAllowance, 2873.3333333333335);
-check('نصيب النهاردة قبل ما يصرف (9390-520)/3', s.todayAllowance, 2956.6666666666665);
+check('فاضل لحد آخر الدورة', s.remaining, 7120);
+check('نصيب اليوم (7120/3)', s.dailyAllowance, 7120 / 3);
+check('نصيب النهاردة قبل الصرف (7890-520)/3', s.todayAllowance, 7370 / 3);
 check('الحالة', s.level, 'ok');
 
 console.log('\n--- 2) تعدى نصيب النهاردة ---');
@@ -61,18 +81,17 @@ var s2state = baseState();
 s2state.expenses.push({ ts: st(2026, 12, 22, 21).toISOString(), amount: 3000, cat: 'fun' });
 var s2 = C.summary(s2state, st(2026, 12, 22));
 check('مصروف النهاردة', s2.spentToday, 3250);
-check('فاضل', s2.remaining, 5620);
-check('نصيب اليوم الجديد', s2.dailyAllowance, 1873.3333333333333);
+check('فاضل', s2.remaining, 4120);
 check('الحالة', s2.level, 'today-over');
-check('التعدي', s2.overBy, 293.3333333333335);
+check('التعدي', s2.overBy, 3250 - 7370 / 3);
 
 console.log('\n--- 3) خلص الفلوس ---');
 var s3state = baseState();
 s3state.expenses.push({ ts: st(2026, 12, 22, 22).toISOString(), amount: 9000, cat: 'other' });
 var s3 = C.summary(s3state, st(2026, 12, 22));
-check('فاضل', s3.remaining, -380);
+check('فاضل', s3.remaining, -1880);
 check('الحالة', s3.level, 'over');
-check('متأخر بـ', s3.overBy, 380);
+check('متأخر بـ', s3.overBy, 1880);
 
 console.log('\n--- 4) آخر يوم في الدورة (24 ديسمبر) ---');
 var s4 = C.summary(baseState(), st(2026, 12, 24));
@@ -86,10 +105,10 @@ check('نهاية الدورة', new Date(s5.cycleEnd).toISOString().slice(0, 10
 check('طول الدورة', s5.cycleDays, 31);
 check('باقي أيام', s5.daysLeft, 31);
 check('مصروف الدورة الجديدة', s5.spent, 0);
-check('نصيب اليوم', s5.dailyAllowance, 9390 / 31);
+check('نصيب اليوم', s5.dailyAllowance, 7890 / 31);
 
 console.log('\n--- 6) قبض 31 في فبراير (القص على آخر الشهر) ---');
-var feb = { salary: 10000, payday: 31, fixed: [], expenses: [] };
+var feb = { salary: 10000, payday: 31, fixed: [], expenses: [], children: [], annual: [] };
 var f1 = C.summary(feb, st(2026, 2, 27));
 check('قبل القبض: البداية', new Date(f1.cycleStart).toISOString().slice(0, 10), '2026-01-31');
 check('قبل القبض: النهاية', new Date(f1.cycleEnd).toISOString().slice(0, 10), '2026-02-28');
@@ -108,34 +127,108 @@ check('النهاية', new Date(y1.cycleEnd).toISOString().slice(0, 10), '2027-
 check('باقي أيام', y1.daysLeft, 23);
 
 console.log('\n--- 8) القبض أول الشهر ---');
-var p1 = C.summary({ salary: 5000, payday: 1, fixed: [], expenses: [] }, st(2026, 12, 22));
+var p1 = C.summary({ salary: 5000, payday: 1, fixed: [], expenses: [], children: [], annual: [] }, st(2026, 12, 22));
 check('البداية', new Date(p1.cycleStart).toISOString().slice(0, 10), '2026-12-01');
 check('النهاية', new Date(p1.cycleEnd).toISOString().slice(0, 10), '2027-01-01');
 check('باقي أيام', p1.daysLeft, 10);
 check('نصيب اليوم', p1.dailyAllowance, 500);
 
 console.log('\n--- 9) دورة 28 يوم (قبض 1 فبراير) ---');
-var p2 = C.summary({ salary: 5600, payday: 1, fixed: [], expenses: [] }, st(2026, 2, 10));
+var p2 = C.summary({ salary: 5600, payday: 1, fixed: [], expenses: [], children: [], annual: [] }, st(2026, 2, 10));
 check('طول الدورة', p2.cycleDays, 28);
 check('نصيب اليوم', p2.dailyAllowance, 5600 / 19);
 
 console.log('\n--- 10) مصاريف برة الدورة ما بتتحسبش ---');
 var out = baseState();
-out.expenses.push({ ts: st(2026, 12, 26, 10).toISOString(), amount: 500, cat: 'other' }); // بعد نهاية الدورة
+out.expenses.push({ ts: st(2026, 12, 26, 10).toISOString(), amount: 500, cat: 'other' });
 var s10 = C.summary(out, st(2026, 12, 22));
 check('مصروف الدورة', s10.spent, 770);
 check('قائمة الدورة', C.expensesInCycle(out, st(2026, 12, 22)).length, 3);
 
 console.log('\n--- 11) مفيش مصاريف خالص ---');
-var s11 = C.summary({ salary: 9300, payday: 25, fixed: [], expenses: [] }, st(2026, 12, 22));
+var s11 = C.summary({ salary: 9300, payday: 25, fixed: [], expenses: [], children: [], annual: [] }, st(2026, 12, 22));
 check('نصيب اليوم', s11.dailyAllowance, 3100);
 check('الحالة', s11.level, 'ok');
 
 console.log('\n--- 12) الثابت أكبر من الراتب ---');
-var s12 = C.summary({ salary: 2000, payday: 25, fixed: [{ amount: 2500, kind: 'bill' }], expenses: [] }, st(2026, 12, 22));
+var s12 = C.summary({ salary: 2000, payday: 25, fixed: [{ amount: 2500, kind: 'bill' }], expenses: [], children: [], annual: [] }, st(2026, 12, 22));
 check('فاضل', s12.remaining, -500);
 check('نصيب اليوم سالب', s12.dailyAllowance, -500 / 3);
 check('الحالة', s12.level, 'over');
+
+console.log('\n--- 13) مصروف سنوي في الدورة: بداية السنة الدراسية (سبتمبر) ---');
+var sep = baseState();
+sep.expenses = [];
+var s13 = C.summary(sep, st(2026, 9, 3));  // دورة 25 أغسطس → 24 سبتمبر
+check('بداية الدورة', new Date(s13.cycleStart).toISOString().slice(0, 10), '2026-08-25');
+check('المستحق في الدورة دي', s13.annualItems.length, 1);
+check('اسم المستحق', s13.annualItems[0].name, 'مصاريف المدرسة');
+check('المبلغ المستحق', s13.annualDue, 6000);
+check('المتاح بعد الثابت والمستحق', s13.spendable, 12000 - 4110 - 6000);
+check('باقي أيام', s13.daysLeft, 22);
+check('نصيب اليوم', s13.dailyAllowance, (12000 - 4110 - 6000) / 22);
+
+console.log('\n--- 14) نفس المصروف مش بيتحسب مرتين في نفس الدورة ---');
+var s14 = C.summary(sep, st(2026, 9, 20));
+check('الدورة', new Date(s14.cycleStart).toISOString().slice(0, 10), '2026-08-25');
+check('المستحق', s14.annualDue, 6000);
+var s15 = C.summary(sep, st(2026, 9, 24)); // آخر يوم
+check('آخر يوم في سبتمبر: المستحق لسه في نفس الدورة', s15.annualDue, 6000);
+var s16 = C.summary(sep, st(2026, 9, 25)); // دورة جديدة
+check('دورة جديدة: مفيش مستحق', s16.annualDue, 0);
+check('المتاح رجع كامل', s16.spendable, 12000 - 4110);
+
+console.log('\n--- 15) أكتر من مصروف في نفس الشهر ---');
+var multi = baseState();
+multi.annual = [
+  { name: 'مصاريف المدرسة', amount: 6000, month: 9 },
+  { name: 'بداية العام الدراسي', amount: 1500, month: 9 }
+];
+var s17 = C.summary(multi, st(2026, 9, 10));
+check('المستحق في الدورة', s17.annualDue, 7500);
+
+console.log('\n--- 16) المصروفات الجاية (أقرب 3) ---');
+var up = C.annualUpcoming(sep, st(2026, 12, 22), 3);
+check('عدد الجاي', up.length, 3);
+check('الأقرب: رمضان', up[0].name, 'رمضان');
+check('شهر رمضان', up[0].month, 2);
+check('يوم 1 فبراير 2027', new Date(up[0].when).toISOString().slice(0, 10), '2027-02-01');
+check('باقي كام يوم', up[0].daysAway, 41);
+check('التاني: العيد', up[1].name, 'العيد');
+check('التالت: مصاريف المدرسة', up[2].name, 'مصاريف المدرسة');
+check('المدرسة سبتمبر 2027', new Date(up[2].when).toISOString().slice(0, 10), '2027-09-01');
+
+console.log('\n--- 17) مصاريف الأطفال: الإجمالي لما مفيش مبلغ لكل طفل ---');
+var kids = baseState();
+kids.children = [
+  { name: 'مالك', age: 12, cost: '' },
+  { name: 'سفيان', age: 8, cost: '' }
+];
+kids.childTotal = 900;
+check('الإجمالي', C.childrenTotal(kids), 900);
+check('الثابت', C.fixedTotal(kids), 3110 + 900);
+kids.children = [
+  { name: 'مالك', age: 12, cost: 600 },
+  { name: 'سفيان', age: 8, cost: '' }
+];
+check('واحد بمبلغ وواحد فاضي: الإجمالي بيتحسب', C.childrenTotal(kids), 600 + 900);
+kids.children = [
+  { name: 'مالك', age: 12, cost: 600 },
+  { name: 'سفيان', age: 8, cost: 400 }
+];
+check('الكل بمبلغ: الإجمالي بيتجاهل', C.childrenTotal(kids), 1000);
+
+console.log('\n--- 18) فرد لوحده (single) ---');
+var single = C.summary({ salary: 8000, payday: 1, household: 'single', people: 1, children: [], fixed: [], annual: [], expenses: [] }, st(2026, 12, 22));
+check('نوع البيت', single.household, 'single');
+check('عدد الأفراد', single.people, 1);
+check('نصيب اليوم', single.dailyAllowance, 800);
+
+console.log('\n--- 19) مصروف سنوي بدون مبلغ ما بيتحسبش ---');
+var zero = baseState();
+zero.annual = [{ name: 'رمضان', amount: '', month: 2 }, { name: 'العيد', amount: 0, month: 3 }];
+check('مفيش مستحق', C.summary(zero, st(2026, 2, 10)).annualDue, 0);
+check('قائمة السنوي فاضية', C.annualList(zero).length, 0);
 
 console.log(fails === 0 ? '\nكل الاختبارات نجحت' : '\nفيه ' + fails + ' اختبار فشل');
 process.exit(fails === 0 ? 0 : 1);

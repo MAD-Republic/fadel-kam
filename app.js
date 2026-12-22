@@ -2,7 +2,7 @@
 (function () {
   'use strict';
 
-  var KEY = 'fadelkam.state.v1';
+  var KEY = 'fadelkam.state.v2';
   var C = window.BudgetCalc;
 
   var CATS = [
@@ -31,7 +31,6 @@
       .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
   }
 
-  /* أرقام عربية أو فيها فواصل → رقم عادي */
   function parseNum(v) {
     if (v == null) { return 0; }
     var s = String(v);
@@ -53,30 +52,40 @@
     var p = C.partsOf(stamp);
     return p.d + ' ' + MONTHS[p.m];
   }
-  function fullDayLabel(stamp) {
-    var p = C.partsOf(stamp);
-    return p.d + ' ' + MONTHS[p.m] + ' ' + p.y;
-  }
   function todayStamp() { return C.stampOf(new Date()); }
   function catOf(id) {
     for (var i = 0; i < CATS.length; i++) { if (CATS[i].id === id) { return CATS[i]; } }
     return CATS[CATS.length - 1];
   }
+  function inputVal(v) { return (v === '' || v === null || v === undefined) ? '' : fmt(v); }
 
   /* ---------------- الحالة ---------------- */
 
   function blank() {
     return {
-      v: 1,
+      v: 2,
       setupDone: false,
       salary: '',
       payday: 25,
+      household: 'family',
+      people: 4,
+      children: [],
+      childTotal: '',
       fixed: [
         { id: uid(), name: 'كهربا', amount: '', kind: 'bill' },
         { id: uid(), name: 'غاز', amount: '', kind: 'bill' },
         { id: uid(), name: 'نت', amount: '', kind: 'bill' },
         { id: uid(), name: 'موبايل', amount: '', kind: 'bill' },
-        { id: uid(), name: 'جمعية', amount: '', kind: 'gam3eya' }
+        { id: uid(), name: 'جمعية', amount: '', kind: 'gam3eya' },
+        { id: uid(), name: 'خروجات', amount: '', kind: 'side' },
+        { id: uid(), name: 'هدايا', amount: '', kind: 'side' },
+        { id: uid(), name: 'صيانة', amount: '', kind: 'side' }
+      ],
+      annual: [
+        { id: uid(), name: 'مصاريف المدرسة', amount: '', month: 9 },
+        { id: uid(), name: 'بداية العام الدراسي', amount: '', month: 9 },
+        { id: uid(), name: 'رمضان', amount: '', month: 2 },
+        { id: uid(), name: 'العيد', amount: '', month: 3 }
       ],
       expenses: [],
       lastCat: 'food'
@@ -91,7 +100,11 @@
       if (!s || typeof s !== 'object') { return blank(); }
       if (!Array.isArray(s.fixed)) { s.fixed = []; }
       if (!Array.isArray(s.expenses)) { s.expenses = []; }
+      if (!Array.isArray(s.children)) { s.children = []; }
+      if (!Array.isArray(s.annual)) { s.annual = []; }
       if (!s.lastCat) { s.lastCat = 'food'; }
+      if (!s.household) { s.household = 'family'; }
+      if (!s.people) { s.people = 1; }
       return s;
     } catch (e) { return blank(); }
   }
@@ -104,44 +117,27 @@
     return S.fixed.filter(function (f) { return f.kind === kind; });
   }
 
-  /* ---------------- شاشات ---------------- */
-
-  function render() {
-    if (!S.setupDone) {
-      renderSetup();
-      document.getElementById('screen-setup').hidden = false;
-      document.getElementById('screen-main').hidden = true;
-      document.getElementById('tabbar').hidden = true;
-      document.getElementById('fab').hidden = true;
-      return;
+  function kidsNeedTotal() {
+    for (var i = 0; i < S.children.length; i++) {
+      var v = S.children[i].cost;
+      if (v === '' || v === null || v === undefined) { return true; }
     }
-    document.getElementById('screen-setup').hidden = true;
-    document.getElementById('screen-main').hidden = false;
-    document.getElementById('tabbar').hidden = false;
-    renderHome();
-    renderExpenses();
-    renderSettings();
-    applyTab();
+    return false;
   }
 
-  function applyTab() {
-    ['home', 'expenses', 'settings'].forEach(function (name) {
-      var el = document.getElementById('view-' + name);
-      if (el) { el.hidden = (name !== view); }
-    });
-    Array.prototype.forEach.call(document.querySelectorAll('#tabbar button'), function (b) {
-      b.classList.toggle('on', b.getAttribute('data-tab') === view);
-    });
-    document.getElementById('fab').hidden = (view === 'settings');
-  }
+  /* ---------------- أجزاء الشاشات (مشتركة بين الإعداد والإعدادات) ---------- */
 
-  function setTab(name) {
-    view = name;
-    applyTab();
-    window.scrollTo(0, 0);
+  function salaryCard() {
+    return '<div class="card">' +
+      '<div class="card-title">الراتب ويوم القبض</div>' +
+      '<div class="field"><label>الراتب الشهري</label>' +
+        '<div class="money-input"><input type="text" inputmode="decimal" data-field="salary" value="' + inputVal(S.salary) + '" placeholder="0"><span class="suffix">ج.م</span></div>' +
+      '</div>' +
+      '<div class="field"><label>يوم القبض</label><select data-field="payday">' + paydayOptions(S.payday) + '</select>' +
+        '<p class="card-hint" style="margin:6px 0 0">اليوم اللي الراتب بينزل فيه. الدورة بتبدأ من اليوم ده لليوم اللي قبله في الشهر اللي بعده.</p>' +
+      '</div>' +
+      '</div>';
   }
-
-  /* ---------- شاشة الإعداد ---------- */
 
   function paydayOptions(sel) {
     var out = '';
@@ -151,6 +147,47 @@
     return out;
   }
 
+  function householdCard() {
+    var single = S.household === 'single';
+    var html = '<div class="card">' +
+      '<div class="card-title">البيت</div>' +
+      '<div class="seg">' +
+        '<button data-act="household" data-v="family" class="' + (single ? '' : 'on') + '">أسرة</button>' +
+        '<button data-act="household" data-v="single" class="' + (single ? 'on' : '') + '">فرد</button>' +
+      '</div>';
+
+    if (single) {
+      html += '<p class="card-hint" style="margin-top:12px">مصروفاتك لوحدك.</p></div>';
+      return html;
+    }
+
+    html += '<div class="field" style="margin-top:14px"><label>عدد الأفراد (وأنت معاهم)</label>' +
+      '<input type="text" inputmode="numeric" data-field="people" value="' + esc(S.people || '') + '" placeholder="4"></div>';
+
+    html += '<div class="field"><label>الأطفال</label>';
+    if (!S.children.length) {
+      html += '<p class="card-hint" style="margin:0 0 6px">ضيف كل طفل بسنّه، ومصروفه الشهري لو عايز تحسبه لوحده.</p>';
+    }
+    S.children.forEach(function (k) {
+      html += '<div class="kid-row" data-id="' + k.id + '">' +
+        '<input type="text" data-field="child-name" value="' + esc(k.name) + '" placeholder="الاسم" aria-label="اسم الطفل">' +
+        '<input type="text" inputmode="numeric" data-field="child-age" value="' + esc(k.age) + '" placeholder="السن" aria-label="السن">' +
+        '<input type="text" inputmode="decimal" data-field="child-cost" value="' + inputVal(k.cost) + '" placeholder="مصروف شهري" aria-label="المصروف الشهري">' +
+        '<button class="del" data-act="del-child" data-id="' + k.id + '" aria-label="حذف">✕</button>' +
+        '</div>';
+    });
+    html += '<button class="add-row" data-act="add-child">+ أضف طفل</button>';
+
+    if (S.children.length && kidsNeedTotal()) {
+      html += '<div class="field" style="margin-top:12px"><label>مصاريف الأطفال الإجمالية (للأطفال اللي من غير مبلغ)</label>' +
+        '<div class="money-input"><input type="text" inputmode="decimal" data-field="childTotal" value="' + inputVal(S.childTotal) + '" placeholder="0"><span class="suffix">ج.م</span></div>' +
+        '<p class="card-hint" style="margin:6px 0 0">بتتحسب مرة واحدة. لو حطيت مبلغ لكل طفل، البند ده بيتجاهل.</p></div>';
+    }
+
+    html += '</div>';
+    return html;
+  }
+
   function fixedRows(kind) {
     var list = fixedOf(kind);
     if (!list.length) {
@@ -158,25 +195,70 @@
     }
     return list.map(function (f) {
       return '<div class="fixed-row" data-id="' + f.id + '">' +
-        '<input type="text" data-k="name" value="' + esc(f.name) + '" placeholder="الاسم" aria-label="الاسم">' +
-        '<input type="text" inputmode="decimal" data-k="amount" value="' + (f.amount === '' || f.amount == null ? '' : fmt(f.amount)) + '" placeholder="0" aria-label="المبلغ">' +
+        '<input type="text" data-field="fixed-name" value="' + esc(f.name) + '" placeholder="الاسم" aria-label="الاسم">' +
+        '<input type="text" inputmode="decimal" data-field="fixed-amount" value="' + inputVal(f.amount) + '" placeholder="0" aria-label="المبلغ">' +
         '<button class="del" data-act="del-fixed" data-id="' + f.id + '" aria-label="حذف">✕</button>' +
         '</div>';
     }).join('');
   }
 
-  function gam3eyaRow() {
+  function fixedCard(kind, title, hint, addLabel) {
+    return '<div class="card">' +
+      '<div class="card-title">' + title + '</div>' +
+      (hint ? '<p class="card-hint">' + hint + '</p>' : '') +
+      fixedRows(kind) +
+      '<button class="add-row" data-act="add-fixed" data-kind="' + kind + '">' + addLabel + '</button>' +
+      '</div>';
+  }
+
+  function gam3eyaCard() {
     var g = fixedOf('gam3eya')[0];
     if (!g) {
       g = { id: uid(), name: 'جمعية', amount: '', kind: 'gam3eya' };
       S.fixed.push(g);
       save();
     }
-    return '<div class="fixed-row" data-id="' + g.id + '" style="grid-template-columns:1fr 130px">' +
-      '<div style="color:#cbd5e1">الجمعية الشهرية</div>' +
-      '<input type="text" inputmode="decimal" data-k="amount" value="' + (g.amount === '' || g.amount == null ? '' : fmt(g.amount)) + '" placeholder="0" aria-label="مبلغ الجمعية">' +
+    return '<div class="card">' +
+      '<div class="card-title">الجمعية</div>' +
+      '<p class="card-hint">اللي بتدفعه كل شهر في الجمعية.</p>' +
+      '<div class="fixed-row" data-id="' + g.id + '" style="grid-template-columns:1fr 140px">' +
+        '<div style="color:#cbd5e1">الجمعية الشهرية</div>' +
+        '<input type="text" inputmode="decimal" data-field="fixed-amount" value="' + inputVal(g.amount) + '" placeholder="0" aria-label="مبلغ الجمعية">' +
+      '</div>' +
       '</div>';
   }
+
+  function annualCard() {
+    var html = '<div class="card">' +
+      '<div class="card-title">مصروفات سنوية</div>' +
+      '<p class="card-hint">اللي بتحصل مرة في السنة: مصاريف المدارس، رمضان، العيد. بتتخصم من دورة الشهر اللي بتقع فيه، عشان متتفاجئش بيها.</p>';
+
+    if (!S.annual.length) {
+      html += '<p class="card-hint" style="margin:10px 0 0">مفيش حاجة مسجلة.</p>';
+    }
+    S.annual.forEach(function (a) {
+      html += '<div class="annual-row" data-id="' + a.id + '">' +
+        '<input type="text" data-field="annual-name" value="' + esc(a.name) + '" placeholder="الاسم" aria-label="اسم المصروف">' +
+        '<input type="text" inputmode="decimal" data-field="annual-amount" value="' + inputVal(a.amount) + '" placeholder="0" aria-label="المبلغ">' +
+        '<select data-field="annual-month" aria-label="الشهر">' + monthOptions(a.month) + '</select>' +
+        '<button class="del" data-act="del-annual" data-id="' + a.id + '" aria-label="حذف">✕</button>' +
+        '</div>';
+    });
+    html += '<button class="add-row" data-act="add-annual">+ أضف مصروف سنوي</button>' +
+      '<p class="card-hint" style="margin:8px 0 0">رمضان والعيد بيمشوا في التقويم الهجري، فبيتقدموا حوالي 11 يوم كل سنة — ظبط الشهر لما يقربوا.</p>' +
+      '</div>';
+    return html;
+  }
+
+  function monthOptions(sel) {
+    var out = '';
+    for (var i = 0; i < 12; i++) {
+      out += '<option value="' + (i + 1) + '"' + (Number(sel) === i + 1 ? ' selected' : '') + '>' + MONTHS[i] + '</option>';
+    }
+    return out;
+  }
+
+  /* ---------------- شاشة الإعداد ---------------- */
 
   function renderSetup() {
     var el = document.getElementById('screen-setup');
@@ -185,38 +267,13 @@
         '<div class="brand"><span class="brand-mark">ف</span> فاضل كام</div>' +
         '<p class="setup-sub">فلوسك بتخلص قبل الشهر؟ خلينا نعرف فاضل لك كام كل يوم.</p>' +
       '</div>' +
-
-      '<div class="card">' +
-        '<div class="card-title">الراتب</div>' +
-        '<div class="field"><label for="su-salary">الراتب الشهري</label>' +
-          '<div class="money-input"><input id="su-salary" type="text" inputmode="decimal" value="' + (S.salary === '' ? '' : fmt(S.salary)) + '" placeholder="0"><span class="suffix">ج.م</span></div>' +
-        '</div>' +
-        '<div class="field"><label for="su-payday">يوم القبض</label>' +
-          '<select id="su-payday">' + paydayOptions(S.payday) + '</select>' +
-          '<p class="card-hint" style="margin:6px 0 0">اليوم اللي الراتب بينزل فيه. الدورة بتبدأ من اليوم ده لليوم اللي قبله في الشهر اللي بعده.</p>' +
-        '</div>' +
-      '</div>' +
-
-      '<div class="card">' +
-        '<div class="card-title">الفواتير الثابتة كل شهر</div>' +
-        '<p class="card-hint">كهربا، غاز، نت، موبايل، وأي حاجة تانية بتدفعها كل شهر.</p>' +
-        fixedRows('bill') +
-        '<button class="add-row" data-act="add-fixed" data-kind="bill">+ أضف بند</button>' +
-      '</div>' +
-
-      '<div class="card">' +
-        '<div class="card-title">الأقساط</div>' +
-        '<p class="card-hint">كل قسط بتدفعه في الشهر.</p>' +
-        fixedRows('installment') +
-        '<button class="add-row" data-act="add-fixed" data-kind="installment">+ أضف قسط</button>' +
-      '</div>' +
-
-      '<div class="card">' +
-        '<div class="card-title">الجمعية</div>' +
-        '<p class="card-hint">اللي بتدفعه كل شهر في الجمعية.</p>' +
-        gam3eyaRow() +
-      '</div>' +
-
+      salaryCard() +
+      householdCard() +
+      fixedCard('bill', 'الفواتير الثابتة كل شهر', 'كهربا، غاز، نت، موبايل، وأي حاجة تانية بتدفعها كل شهر.', '+ أضف بند') +
+      fixedCard('installment', 'الأقساط', 'كل قسط بتدفعه في الشهر.', '+ أضف قسط') +
+      gam3eyaCard() +
+      fixedCard('side', 'مصروفات جانبية', 'خروجات، هدايا، صيانة، أي حاجة بتحصل كل شهر. ضيف اللي تحبه.', '+ أضف بند') +
+      annualCard() +
       '<div class="summary-line" id="su-summary"></div>' +
       '<button class="btn" data-act="finish-setup">ابدأ</button>' +
       '<p class="card-hint" style="text-align:center;margin:14px 0 0">كل بياناتك بتتسجل على الموبايل بس. مفيش حساب ومفيش سيرفر.</p>';
@@ -229,17 +286,17 @@
     if (!el) { return; }
     var salary = parseNum(S.salary);
     var fixed = C.fixedTotal(S);
-    var left = salary - fixed;
     if (!salary) {
       el.innerHTML = 'اكتب الراتب، وبعدين الثابت، وهنحسب لك فاضل كام كل يوم.';
       return;
     }
+    var left = salary - fixed;
     el.innerHTML = 'الثابت كل شهر: <b>' + money(fixed) + ' ج.م</b><br>' +
       'فاضل للصرف في الشهر: <b>' + money(left) + ' ج.م</b>' +
       (left < 0 ? '<br><span style="color:#f0605a">الثابت أكبر من الراتب — راجع الأرقام.</span>' : '');
   }
 
-  /* ---------- الرئيسية ---------- */
+  /* ---------------- الرئيسية ---------------- */
 
   function renderHome() {
     var s = C.summary(S, new Date());
@@ -251,7 +308,7 @@
     var html = '';
     html += '<div class="top">' +
       '<div class="brand"><span class="brand-mark">ف</span> فاضل كام</div>' +
-      '<div class="top-date">' + dayLabel(s.today) + '</div>' +
+      '<div class="top-date">' + dayLabel(s.today) + ' · ' + (s.household === 'single' ? 'فرد' : s.people + ' أفراد') + '</div>' +
       '</div>';
 
     if (s.level === 'over') {
@@ -283,6 +340,29 @@
     html += '<p class="cycle-note">صرفت النهاردة <b class="num">' + fmt(s.spentToday) + '</b> ج.م · نصيب النهاردة <b class="num">' + fmt(s.todayAllowance) + '</b> ج.م</p>';
     html += '<p class="cycle-note">الدورة: ' + dayLabel(s.cycleStart) + ' → ' + dayLabel(s.lastDay) + '</p>';
 
+    if (s.annualDue > 0) {
+      html += '<div class="card" style="margin-top:14px">' +
+        '<div class="card-title">مستحق في الدورة دي <span class="num" style="color:#f0b429;font-size:14px">' + fmt(s.annualDue) + ' ج.م</span></div>' +
+        '<p class="card-hint" style="margin-bottom:8px">متخصوم من المتاح قبل ما تبدأ تصرف، مش مصروف مسجل.</p>';
+      s.annualItems.forEach(function (a) {
+        html += '<div class="mini-item" style="padding:9px 0;border-bottom:1px solid #1e252d">' +
+          '<span class="emoji">📅</span><span class="what"><b>' + esc(a.name) + '</b><span>' + MONTHS[a.month - 1] + '</span></span>' +
+          '<span class="amt num">' + fmt(a.amount) + '</span></div>';
+      });
+      html += '</div>';
+    }
+
+    var up = s.annualUpcoming.filter(function (a) { return a.daysAway > 0; });
+    if (up.length) {
+      html += '<div class="section-title"><span>مصاريف جاية</span></div><div class="mini-list">';
+      up.slice(0, 3).forEach(function (a) {
+        html += '<div class="mini-item"><span class="emoji">📌</span>' +
+          '<span class="what"><b>' + esc(a.name) + '</b><span>' + MONTHS[a.month - 1] + ' · بعد ' + a.daysAway + ' يوم</span></span>' +
+          '<span class="amt num">' + fmt(a.amount) + '</span></div>';
+      });
+      html += '</div>';
+    }
+
     var recent = C.expensesInCycle(S, new Date()).slice(0, 3);
     if (recent.length) {
       html += '<div class="section-title"><span>آخر مصاريف</span><a href="#" data-act="go-expenses">كل المصاريف</a></div>';
@@ -300,7 +380,7 @@
     document.getElementById('view-home').innerHTML = html;
   }
 
-  /* ---------- المصاريف ---------- */
+  /* ---------------- المصاريف ---------------- */
 
   function renderExpenses() {
     var s = C.summary(S, new Date());
@@ -338,29 +418,35 @@
     document.getElementById('view-expenses').innerHTML = html;
   }
 
-  /* ---------- الإعدادات ---------- */
+  /* ---------------- الإعدادات ---------------- */
 
   function renderSettings() {
     var s = C.summary(S, new Date());
     var html = '<div class="view-head"><h1>الإعدادات</h1><p>الأرقام دي بتتحسب عليها الشاشة الرئيسية.</p></div>';
 
-    html += '<div class="card">' +
-      '<div class="card-title">الراتب ويوم القبض</div>' +
-      '<div class="field"><label>الراتب الشهري</label><div class="money-input"><input id="st-salary" type="text" inputmode="decimal" value="' + (S.salary === '' ? '' : fmt(S.salary)) + '"><span class="suffix">ج.م</span></div></div>' +
-      '<div class="field"><label>يوم القبض</label><select id="st-payday">' + paydayOptions(S.payday) + '</select></div>' +
-      '</div>';
+    html += salaryCard();
+    html += householdCard();
 
     html += '<div class="card">' +
       '<div class="card-title">الثابت كل شهر <span style="color:#2fbf71;font-size:13px" class="num">' + fmt(s.fixedTotal) + ' ج.م</span></div>' +
-      '<p class="card-hint">فواتير ' + fmt(s.fixedBills) + ' · أقساط ' + fmt(s.fixedInstallments) + ' · جمعية ' + fmt(s.fixedGam3eya) + '</p>' +
+      '<p class="card-hint">فواتير ' + fmt(s.fixedBills) + ' · أقساط ' + fmt(s.fixedInstallments) +
+      ' · جمعية ' + fmt(s.fixedGam3eya) + ' · جانبي ' + fmt(s.fixedSide) + ' · أطفال ' + fmt(s.childrenTotal) + '</p>' +
       fixedRows('bill') +
       '<button class="add-row" data-act="add-fixed" data-kind="bill">+ أضف بند</button>' +
       '<div style="height:14px"></div>' +
       fixedRows('installment') +
       '<button class="add-row" data-act="add-fixed" data-kind="installment">+ أضف قسط</button>' +
       '<div style="height:14px"></div>' +
-      gam3eyaRow() +
+      fixedRows('side') +
+      '<button class="add-row" data-act="add-fixed" data-kind="side">+ أضف مصروف جانبي</button>' +
+      '<div style="height:14px"></div>' +
+      '<div class="fixed-row" data-id="' + (fixedOf('gam3eya')[0] || {}).id + '" style="grid-template-columns:1fr 140px">' +
+        '<div style="color:#cbd5e1">الجمعية الشهرية</div>' +
+        '<input type="text" inputmode="decimal" data-field="fixed-amount" value="' + inputVal((fixedOf('gam3eya')[0] || {}).amount) + '" placeholder="0" aria-label="مبلغ الجمعية">' +
+      '</div>' +
       '</div>';
+
+    html += annualCard();
 
     html += '<div class="card">' +
       '<div class="card-title">البيانات</div>' +
@@ -371,14 +457,14 @@
 
     html += '<div class="card">' +
       '<div class="card-title">عن التطبيق</div>' +
-      '<p class="about"><b>فاضل كام</b> — ميزانية شخصية بسيطة. الرقم الكبير هو الفاضل لك النهاردة: الراتب ناقص الثابت (فواتير + أقساط + جمعية) ناقص اللي صرفته، مقسوم على الأيام الباقية في دورة الراتب.<br><br>' +
+      '<p class="about"><b>فاضل كام</b> — ميزانية شخصية بسيطة. الرقم الكبير هو الفاضل لك النهاردة: الراتب ناقص الثابت (فواتير + أقساط + جمعية + جانبي + أطفال) ناقص المصروف السنوي المستحق في الدورة، ناقص اللي صرفته، مقسوم على الأيام الباقية.<br><br>' +
       'مفيش حساب، مفيش إعلانات، ومفيش أي اتصال بالإنترنت. الإصدار 1.0</p>' +
       '</div>';
 
     document.getElementById('view-settings').innerHTML = html;
   }
 
-  /* ---------- شيت المصروف ---------- */
+  /* ---------------- شيت المصروف ---------------- */
 
   function updateSheetPreview() {
     var el = document.getElementById('sh-preview');
@@ -447,7 +533,7 @@
     toast('اتسجل ' + fmt(amt) + ' ج.م');
   }
 
-  /* ---------- تأكيد وتوست ---------- */
+  /* ---------------- تأكيد وتوست ---------------- */
 
   var toastTimer = null;
   function toast(msg) {
@@ -478,68 +564,83 @@
     el.innerHTML = '';
   }
 
-  /* ---------- الأحداث ---------- */
+  /* ---------------- التعديل المباشر على الحقول ---------------- */
 
-  function findFixedRow(node) {
-    var row = node.closest ? node.closest('.fixed-row') : null;
-    if (!row) { return null; }
-    var id = row.getAttribute('data-id');
-    for (var i = 0; i < S.fixed.length; i++) { if (S.fixed[i].id === id) { return S.fixed[i]; } }
+  function rowItem(attr, fieldName, id) {
+    if (fieldName === 'child-name' || fieldName === 'child-age' || fieldName === 'child-cost') {
+      for (var i = 0; i < S.children.length; i++) { if (S.children[i].id === id) { return S.children[i]; } }
+      return null;
+    }
+    if (fieldName === 'annual-name' || fieldName === 'annual-amount' || fieldName === 'annual-month') {
+      for (var j = 0; j < S.annual.length; j++) { if (S.annual[j].id === id) { return S.annual[j]; } }
+      return null;
+    }
+    for (var k = 0; k < S.fixed.length; k++) { if (S.fixed[k].id === id) { return S.fixed[k]; } }
     return null;
+  }
+
+  function handleField(node, isChange) {
+    var f = node.getAttribute('data-field');
+    if (!f) { return false; }
+    var val = node.value;
+
+    if (f === 'salary') { S.salary = parseNum(val); save(); if (!S.setupDone) { updateSetupSummary(); } return true; }
+    if (f === 'people') { S.people = Math.max(1, Math.round(parseNum(val)) || 1); save(); return true; }
+    if (f === 'childTotal') { S.childTotal = parseNum(val); save(); if (!S.setupDone) { updateSetupSummary(); } return true; }
+    if (f === 'payday') { S.payday = C.clampPayday(val); save(); if (isChange) { render(); } return true; }
+
+    var row = node.closest ? node.closest('[data-id]') : null;
+    if (!row) { return true; }
+    var item = rowItem('data-id', f, row.getAttribute('data-id'));
+    if (!item) { return true; }
+
+    if (f === 'fixed-name') { item.name = val; }
+    else if (f === 'fixed-amount') { item.amount = parseNum(val); }
+    else if (f === 'child-name') { item.name = val; }
+    else if (f === 'child-age') { item.age = val; }
+    else if (f === 'child-cost') { item.cost = (val.trim() === '' ? '' : parseNum(val)); }
+    else if (f === 'annual-name') { item.name = val; }
+    else if (f === 'annual-amount') { item.amount = parseNum(val); }
+    else if (f === 'annual-month') { item.month = Math.round(parseNum(val)) || 1; }
+
+    save();
+    if (!S.setupDone) { updateSetupSummary(); }
+    if (isChange && (f === 'annual-month')) { render(); }
+    return true;
   }
 
   document.addEventListener('input', function (ev) {
     var t = ev.target;
     if (!t) { return; }
-    if (t.id === 'su-salary' || t.id === 'st-salary') {
-      S.salary = parseNum(t.value);
-      save();
-      updateSetupSummary();
-      return;
-    }
-    if (t.id === 'sh-amt') {
-      updateSheetPreview();
-      return;
-    }
-    var k = t.getAttribute ? t.getAttribute('data-k') : null;
-    if (k) {
-      var f = findFixedRow(t);
-      if (f) {
-        if (k === 'name') { f.name = t.value; }
-        else { f.amount = parseNum(t.value); }
-        save();
-        updateSetupSummary();
-      }
-    }
+    if (t.id === 'sh-amt') { updateSheetPreview(); return; }
+    handleField(t, false);
   });
 
   document.addEventListener('change', function (ev) {
     var t = ev.target;
     if (!t) { return; }
-    if (t.id === 'su-payday' || t.id === 'st-payday') {
-      S.payday = C.clampPayday(t.value);
-      save();
-      if (S.setupDone) { render(); } else { updateSetupSummary(); }
-      return;
-    }
-    if (t.getAttribute && t.getAttribute('data-k') === 'amount') {
-      var f = findFixedRow(t);
-      if (f) {
-        f.amount = parseNum(t.value);
-        save();
-        if (S.setupDone) { render(); } else { updateSetupSummary(); }
-      }
-    }
+    handleField(t, true);
   });
+
+  /* ---------------- الأحداث ---------------- */
 
   document.addEventListener('click', function (ev) {
     var t = ev.target.closest ? ev.target.closest('[data-act]') : null;
     if (!t) { return; }
     var act = t.getAttribute('data-act');
 
+    if (act === 'household') {
+      S.household = t.getAttribute('data-v') === 'single' ? 'single' : 'family';
+      if (S.household === 'single') { S.people = 1; }
+      save();
+      if (S.setupDone) { render(); } else { renderSetup(); }
+      return;
+    }
+
     if (act === 'add-fixed') {
       var kind = t.getAttribute('data-kind');
-      S.fixed.push({ id: uid(), name: kind === 'installment' ? 'قسط' : 'بند', amount: '', kind: kind });
+      var names = { bill: 'بند', installment: 'قسط', side: 'مصروف' };
+      S.fixed.push({ id: uid(), name: names[kind] || 'بند', amount: '', kind: kind });
       save();
       if (S.setupDone) { render(); } else { renderSetup(); }
       return;
@@ -553,9 +654,40 @@
       return;
     }
 
+    if (act === 'add-child') {
+      S.children.push({ id: uid(), name: '', age: '', cost: '' });
+      save();
+      if (S.setupDone) { render(); } else { renderSetup(); }
+      return;
+    }
+
+    if (act === 'del-child') {
+      var cid = t.getAttribute('data-id');
+      S.children = S.children.filter(function (k) { return k.id !== cid; });
+      save();
+      if (S.setupDone) { render(); } else { renderSetup(); }
+      return;
+    }
+
+    if (act === 'add-annual') {
+      S.annual.push({ id: uid(), name: '', amount: '', month: new Date().getMonth() + 1 });
+      save();
+      if (S.setupDone) { render(); } else { renderSetup(); }
+      return;
+    }
+
+    if (act === 'del-annual') {
+      var aid = t.getAttribute('data-id');
+      S.annual = S.annual.filter(function (a) { return a.id !== aid; });
+      save();
+      if (S.setupDone) { render(); } else { renderSetup(); }
+      return;
+    }
+
     if (act === 'finish-setup') {
       if (!(parseNum(S.salary) > 0)) { toast('اكتب الراتب الأول'); return; }
       S.payday = C.clampPayday(S.payday);
+      if (S.household === 'single') { S.people = 1; }
       S.setupDone = true;
       save();
       render();
@@ -642,15 +774,50 @@
     }
   });
 
+  /* ---------------- التنقل والتشغيل ---------------- */
+
   Array.prototype.forEach.call(document.querySelectorAll('#tabbar button'), function (b) {
     b.addEventListener('click', function () { setTab(b.getAttribute('data-tab')); });
   });
 
+  function render() {
+    if (!S.setupDone) {
+      renderSetup();
+      document.getElementById('screen-setup').hidden = false;
+      document.getElementById('screen-main').hidden = true;
+      document.getElementById('tabbar').hidden = true;
+      document.getElementById('fab').hidden = true;
+      return;
+    }
+    document.getElementById('screen-setup').hidden = true;
+    document.getElementById('screen-main').hidden = false;
+    document.getElementById('tabbar').hidden = false;
+    renderHome();
+    renderExpenses();
+    renderSettings();
+    applyTab();
+  }
+
+  function applyTab() {
+    ['home', 'expenses', 'settings'].forEach(function (name) {
+      var el = document.getElementById('view-' + name);
+      if (el) { el.hidden = (name !== view); }
+    });
+    Array.prototype.forEach.call(document.querySelectorAll('#tabbar button'), function (b) {
+      b.classList.toggle('on', b.getAttribute('data-tab') === view);
+    });
+    document.getElementById('fab').hidden = (view === 'settings');
+  }
+
+  function setTab(name) {
+    view = name;
+    applyTab();
+    window.scrollTo(0, 0);
+  }
+
   document.addEventListener('visibilitychange', function () {
     if (!document.hidden) { render(); }
   });
-
-  /* ---------- تشغيل ---------- */
 
   render();
 

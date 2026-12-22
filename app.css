@@ -360,3 +360,28 @@ input:focus, select:focus, textarea:focus { border-color: var(--accent); }
   box-shadow: 0 6px 20px rgba(0, 0, 0, .4);
   white-space: nowrap;
 }
+
+/* ===== إضافات: البيت والأطفال والمصروفات السنوية ===== */
+.seg { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.seg button {
+  padding: 11px; border-radius: 12px;
+  background: var(--card-2); border: 1px solid var(--line);
+  font-size: 14.5px; color: var(--text);
+}
+.seg button.on { border-color: var(--accent); background: var(--accent-soft); color: #c8f5dc; font-weight: 700; }
+
+.kid-row, .annual-row {
+  display: grid;
+  gap: 8px;
+  align-items: center;
+  margin-top: 8px;
+}
+.kid-row { grid-template-columns: 1fr 62px 1fr 38px; }
+.annual-row { grid-template-columns: 1fr 92px 96px 38px; }
+.kid-row input, .annual-row input, .annual-row select { padding: 10px 10px; font-size: 14px; }
+.annual-row select { padding: 10px 6px; }
+.kid-row .del, .annual-row .del {
+  height: 40px; width: 38px; border-radius: 11px;
+  background: var(--card-2); color: var(--muted);
+  display: grid; place-items: center; font-size: 18px; line-height: 1;
+}

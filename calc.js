@@ -55,10 +55,17 @@
     return isFinite(n) ? n : 0;
   }
 
-  function fixedTotal(state) {
-    var list = (state && state.fixed) || [];
+  /* مصاريف الأطفال: اللي له مبلغ بيتحسب لوحده، واللي من غير مبلغ بيدخل في بند واحد إجمالي */
+  function childrenTotal(state) {
+    var kids = (state && state.children) || [];
     var total = 0;
-    for (var i = 0; i < list.length; i++) { total += toNum(list[i].amount); }
+    var hasBlank = false;
+    for (var i = 0; i < kids.length; i++) {
+      var v = kids[i] ? kids[i].cost : null;
+      if (v === '' || v === null || v === undefined) { hasBlank = true; }
+      else { total += toNum(v); }
+    }
+    if (hasBlank) { total += toNum(state && state.childTotal); }
     return total;
   }
 
@@ -69,6 +76,63 @@
       if (list[i].kind === kind) { total += toNum(list[i].amount); }
     }
     return total;
+  }
+
+  function fixedTotal(state) {
+    var list = (state && state.fixed) || [];
+    var total = 0;
+    for (var i = 0; i < list.length; i++) { total += toNum(list[i].amount); }
+    return total + childrenTotal(state);
+  }
+
+  /* المصروفات اللي بتحصل مرة في السنة، واللي بتبدأ في شهر معين */
+  function annualList(state) {
+    var list = (state && state.annual) || [];
+    var out = [];
+    for (var i = 0; i < list.length; i++) {
+      var a = list[i];
+      var amount = toNum(a.amount);
+      var month = Math.round(Number(a.month) || 1);
+      if (month < 1) { month = 1; }
+      if (month > 12) { month = 12; }
+      if (!amount) { continue; }
+      out.push({ id: a.id, name: a.name || 'مصروف سنوي', amount: amount, month: month });
+    }
+    return out;
+  }
+
+  /* المصروف السنوي بيتخصم من الدورة اللي بيبدأ فيها شهره (يوم 1 من الشهر جوه الدورة) */
+  function annualInCycle(state, cycle) {
+    var list = annualList(state);
+    var out = [];
+    var y0 = partsOf(cycle.start).y;
+    for (var i = 0; i < list.length; i++) {
+      for (var yy = y0; yy <= y0 + 1; yy++) {
+        var t = Date.UTC(yy, list[i].month - 1, 1);
+        if (t >= cycle.start && t < cycle.end) {
+          out.push({ id: list[i].id, name: list[i].name, amount: list[i].amount, month: list[i].month, when: t });
+        }
+      }
+    }
+    return out;
+  }
+
+  /* أقرب مرة جاية لكل مصروف سنوي، الأقرب الأول */
+  function annualUpcoming(state, now, limit) {
+    var today = stampOf(now == null ? new Date() : now);
+    var p = partsOf(today);
+    var list = annualList(state);
+    var out = [];
+    for (var i = 0; i < list.length; i++) {
+      var t = Date.UTC(p.y, list[i].month - 1, 1);
+      if (t < today) { t = Date.UTC(p.y + 1, list[i].month - 1, 1); }
+      out.push({
+        id: list[i].id, name: list[i].name, amount: list[i].amount, month: list[i].month,
+        when: t, daysAway: Math.round((t - today) / DAY)
+      });
+    }
+    out.sort(function (a, b) { return a.when - b.when; });
+    return limit ? out.slice(0, limit) : out;
   }
 
   /* كل الأرقام اللي الشاشة الرئيسية محتاجاها */
@@ -82,7 +146,11 @@
 
     var salary = toNum(state && state.salary);
     var fixed = fixedTotal(state);
-    var spendable = salary - fixed;
+    var annualItems = annualInCycle(state, cyc);
+    var annualDue = 0;
+    for (var a = 0; a < annualItems.length; a++) { annualDue += annualItems[a].amount; }
+
+    var spendable = salary - fixed - annualDue;
 
     var spent = 0, spentBefore = 0, spentToday = 0, count = 0;
     var list = (state && state.expenses) || [];
@@ -111,7 +179,8 @@
       overBy = spentToday - todayAllowance;
     }
 
-    var initialDaily = spendable / cycleDays;
+    var kidsTotal = childrenTotal(state);
+    var sideTotal = fixedByKind(state, 'side');
 
     return {
       today: today,
@@ -127,6 +196,14 @@
       fixedBills: fixedByKind(state, 'bill'),
       fixedInstallments: fixedByKind(state, 'installment'),
       fixedGam3eya: fixedByKind(state, 'gam3eya'),
+      fixedSide: sideTotal,
+      childrenTotal: kidsTotal,
+      childrenCount: ((state && state.children) || []).length,
+      people: Math.max(1, Math.round(Number(state && state.people) || 1)),
+      household: (state && state.household) === 'single' ? 'single' : 'family',
+      annualItems: annualItems,
+      annualDue: annualDue,
+      annualUpcoming: annualUpcoming(state, now, 3),
       spendable: spendable,
       spent: spent,
       spentBefore: spentBefore,
@@ -135,8 +212,8 @@
       remaining: remaining,
       dailyAllowance: dailyAllowance,
       todayAllowance: todayAllowance,
-      initialDaily: initialDaily,
-      usedRatio: spendable > 0 ? spent / spendable : 0,
+      initialDaily: spendable / cycleDays,
+      usedRatio: spendable > 0 ? spent / spendable : (spent > 0 ? 1 : 0),
       level: level,
       overBy: overBy
     };
@@ -164,6 +241,10 @@
     paydayStamp: paydayStamp,
     summary: summary,
     expensesInCycle: expensesInCycle,
-    fixedTotal: fixedTotal
+    fixedTotal: fixedTotal,
+    childrenTotal: childrenTotal,
+    annualList: annualList,
+    annualInCycle: annualInCycle,
+    annualUpcoming: annualUpcoming
   };
 }));
