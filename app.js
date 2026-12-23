@@ -146,7 +146,7 @@
 
   function heroSub(s) {
     if (s.daysLeft === 1) { return 'آخر يوم في الدورة، ده كل اللي فاضل'; }
-    if (s.hasCash) { return 'الفلوس اللي في إيدك مقسومة على ' + daysText(s.daysLeft) + ' الفاضلة'; }
+    if (s.hasCash) { return 'الفلوس اللي في إيدك مقسومة على الأيام الفاضلة (' + daysText(s.daysLeft) + ')'; }
     return 'الفاضل بعد الثابت مقسوم على ' + daysText(s.daysLeft);
   }
 
