@@ -230,5 +230,60 @@ zero.annual = [{ name: 'رمضان', amount: '', month: 2 }, { name: 'العيد
 check('مفيش مستحق', C.summary(zero, st(2026, 2, 10)).annualDue, 0);
 check('قائمة السنوي فاضية', C.annualList(zero).length, 0);
 
+console.log('\n--- 20) الدورة من يوم القبض، والأيام الفاضلة بتبدأ من النهاردة ---');
+function plain(payday) {
+  return { salary: 12000, payday: payday, household: 'family', people: 1, children: [], fixed: [], annual: [], expenses: [] };
+}
+var p1 = C.summary(plain(1), st(2026, 12, 23));
+check('قبض 1: بداية الدورة', new Date(p1.cycleStart).getUTCDate(), 1);
+check('قبض 1: آخر يوم', new Date(p1.lastDay).getUTCDate(), 31);
+check('قبض 1: طول الدورة', p1.cycleDays, 31);
+check('قبض 1: النهاردة يوم كام', p1.dayIndex, 23);
+check('قبض 1: فاضل أيام', p1.daysLeft, 9);
+check('قبض 1: اليومي = الفاضل ÷ 9', p1.dailyAllowance, 12000 / 9);
+var p25 = C.summary(plain(25), st(2026, 12, 23));
+check('قبض 25: النهاردة يوم كام', p25.dayIndex, 29);
+check('قبض 25: فاضل أيام', p25.daysLeft, 2);
+check('قبض 25: اليومي = الفاضل ÷ 2', p25.dailyAllowance, 6000);
+var p23 = C.summary(plain(23), st(2026, 12, 23));
+check('قبض 23 (النهاردة): يوم كام', p23.dayIndex, 1);
+check('قبض 23 (النهاردة): فاضل أيام', p23.daysLeft, 31);
+var p31 = C.summary(plain(31), st(2026, 12, 23));
+check('قبض 31: بداية الدورة 30 نوفمبر', new Date(p31.cycleStart).getUTCDate(), 30);
+check('قبض 31: فاضل أيام', p31.daysLeft, 8);
+var p1feb = C.summary(plain(1), st(2027, 2, 10));
+check('فبراير: طول الدورة', p1feb.cycleDays, 28);
+check('فبراير: فاضل أيام', p1feb.daysLeft, 19);
+
+console.log('\n--- 21) الفلوس اللي في إيده ---');
+var noCash = C.summary(plain(1), st(2026, 12, 23));
+check('من غير فلوس: الأساس هو المحسوب', noCash.hasCash, false);
+check('من غير فلوس: اليومي', noCash.dailyAllowance, 12000 / 9);
+var withCash = plain(1); withCash.cash = 5400;
+var c1 = C.summary(withCash, st(2026, 12, 23));
+check('فيه فلوس: معروف', c1.hasCash, true);
+check('فيه فلوس: اليومي = 5400 ÷ 9', c1.dailyAllowance, 600);
+check('فيه فلوس: الفرق عن المحسوب', c1.cashGap, 5400 - 12000);
+check('فيه فلوس: المحسوب لسه ظاهر', c1.remaining, 12000);
+var zeroCash = plain(1); zeroCash.cash = 0;
+var c0 = C.summary(zeroCash, st(2026, 12, 23));
+check('صفر مكتوب: بيتحسب', c0.hasCash, true);
+check('صفر مكتوب: اليومي صفر', c0.dailyAllowance, 0);
+check('صفر مكتوب: حالة خلص', c0.level, 'ok');
+var emptyCash = plain(1); emptyCash.cash = '';
+check('فاضي: مش بيتحسب', C.summary(emptyCash, st(2026, 12, 23)).hasCash, false);
+var overCash = plain(1); overCash.cash = -300;
+var cneg = C.summary(overCash, st(2026, 12, 23));
+check('سالب: حالة خلص', cneg.level, 'over');
+check('سالب: متأخر بكام', cneg.overBy, 300);
+var spendCash = plain(1); spendCash.cash = 900;
+spendCash.expenses = [{ ts: st(2026, 12, 23).toISOString(), amount: 900, cat: 'food' }];
+var cs = C.summary(spendCash, st(2026, 12, 23));
+check('صرف النهاردة: الفلوس زي ما كتبها', cs.cash, 900);
+check('صرف النهاردة: اليومي 900 ÷ 9', cs.dailyAllowance, 100);
+check('صرف النهاردة: نصيب النهاردة قبل الصرف', cs.todayAllowance, 200);
+check('صرف النهاردة: تحذير النهاردة', cs.level, 'today-over');
+check('صرف النهاردة: زيادة النهاردة', cs.overBy, 700);
+
 console.log(fails === 0 ? '\nكل الاختبارات نجحت' : '\nفيه ' + fails + ' اختبار فشل');
 process.exit(fails === 0 ? 0 : 1);

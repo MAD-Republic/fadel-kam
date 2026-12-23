@@ -158,6 +158,8 @@ input:focus, select:focus, textarea:focus { border-color: var(--accent); }
 .hero-amount .v { font-size: 46px; font-weight: 800; letter-spacing: -1.5px; line-height: 1.15; }
 .hero-amount .cur { font-size: 17px; color: #b9c9bf; font-weight: 600; }
 .hero-sub { color: var(--muted); font-size: 13px; }
+.hero-day { color: #8fa39a; font-size: 12.5px; margin-top: 7px; font-variant-numeric: tabular-nums; }
+.hero-day b { color: #d7e6de; font-weight: 700; }
 .hero.neg { background: linear-gradient(160deg, #2c1a1a 0%, var(--card) 62%); border-color: #3d2222; }
 .hero.neg .hero-amount .v { color: var(--danger); }
 
@@ -188,6 +190,10 @@ input:focus, select:focus, textarea:focus { border-color: var(--accent); }
 .banner b { color: inherit; }
 
 .cycle-note { color: var(--muted); font-size: 12.5px; text-align: center; margin-top: 12px; }
+.cycle-hint { color: #8fa39a; }
+.cash-card { margin-top: 12px; }
+.cash-echo { color: var(--muted); font-size: 12.5px; margin-top: 8px; line-height: 1.7; }
+.cash-echo b { color: var(--text); }
 
 .section-title {
   display: flex; align-items: center; justify-content: space-between;

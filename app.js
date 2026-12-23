@@ -73,6 +73,7 @@
       v: 2,
       setupDone: false,
       salary: '',
+      cash: '',
       payday: 25,
       household: 'family',
       people: 4,
@@ -110,6 +111,7 @@
       if (!Array.isArray(s.children)) { s.children = []; }
       if (!Array.isArray(s.annual)) { s.annual = []; }
       if (!s.lastCat) { s.lastCat = 'food'; }
+      if (s.cash === undefined || s.cash === null) { s.cash = ''; }
       if (!s.household) { s.household = 'family'; }
       if (!s.people) { s.people = 1; }
       return s;
@@ -134,6 +136,57 @@
 
   /* ---------------- أجزاء الشاشات (مشتركة بين الإعداد والإعدادات) ---------- */
 
+  /* سطر بيوضح الدورة الحالية: يوم كام من كام وفاضل كام يوم */
+  function cycleHint() {
+    var s = C.summary(S, new Date());
+    var left = s.daysLeft === 1 ? 'آخر يوم في الدورة' : 'فاضل ' + daysText(s.daysLeft);
+    return 'دورتك الحالية: ' + dayLabel(s.cycleStart) + ' → ' + dayLabel(s.lastDay) +
+      ' (يوم القبض ' + s.payday + ') · يوم <b class="num">' + s.dayIndex + '</b> من <b class="num">' + s.cycleDays + '</b> · ' + left;
+  }
+
+  function heroSub(s) {
+    if (s.daysLeft === 1) { return 'آخر يوم في الدورة، ده كل اللي فاضل'; }
+    if (s.hasCash) { return 'الفلوس اللي في إيدك مقسومة على ' + daysText(s.daysLeft) + ' الفاضلة'; }
+    return 'الفاضل بعد الثابت مقسوم على ' + daysText(s.daysLeft);
+  }
+
+  function cashEcho(s) {
+    var html = 'المتوقع من الحساب: <b class="num">' + fmt(s.remaining) + '</b> ج.م';
+    if (s.hasCash) {
+      var g = s.cashGap;
+      if (Math.abs(g) >= 0.5) {
+        html += ' · الفرق <b class="num">' + (g > 0 ? '+' : '−') + fmt(Math.abs(g)) + '</b> ج.م ' + (g > 0 ? '(معاك أكتر)' : '(معاك أقل)');
+      } else {
+        html += ' · مطابق';
+      }
+    }
+    return html;
+  }
+
+  function cashCard() {
+    var s = C.summary(S, new Date());
+    return '<div class="card cash-card">' +
+      '<div class="card-title">الفلوس اللي في إيدك دلوقتي</div>' +
+      '<p class="card-hint">اكتب المبلغ الحقيقي اللي معاك. الرقم اليومي بيتحسب منه على الأيام الفاضلة، وتقدر تعدّله في أي وقت.</p>' +
+      '<div class="money-input"><input type="text" inputmode="decimal" data-field="cash" id="cash-input" value="' + inputVal(S.cash) + '" placeholder="0" aria-label="الفلوس اللي في إيدك"><span class="suffix">ج.م</span></div>' +
+      '<p class="cash-echo" id="cash-echo">' + cashEcho(s) + '</p>' +
+      '</div>';
+  }
+
+  function updateCashEchoes() {
+    var s = C.summary(S, new Date());
+    var echo = document.getElementById('cash-echo');
+    if (echo) { echo.innerHTML = cashEcho(s); }
+    var hv = document.getElementById('hero-v');
+    if (hv) { hv.textContent = fmt(Math.trunc(s.dailyAllowance), 0); }
+    var hs = document.getElementById('hero-sub');
+    if (hs) { hs.textContent = heroSub(s); }
+    var hw = document.getElementById('hero-wrap');
+    if (hw) { hw.classList.toggle('neg', s.dailyAllowance < -0.005); }
+    var pv = document.getElementById('sh-preview');
+    if (pv) { updateSheetPreview(); }
+  }
+
   function salaryCard() {
     return '<div class="card">' +
       '<div class="card-title">الراتب ويوم القبض</div>' +
@@ -142,6 +195,7 @@
       '</div>' +
       '<div class="field"><label>يوم القبض</label><select data-field="payday">' + paydayOptions(S.payday) + '</select>' +
         '<p class="card-hint" style="margin:6px 0 0">اليوم اللي الراتب بينزل فيه. الدورة بتبدأ من اليوم ده لليوم اللي قبله في الشهر اللي بعده.</p>' +
+        '<p class="card-hint cycle-hint" style="margin:6px 0 0">' + cycleHint() + '</p>' +
       '</div>' +
       '</div>';
   }
@@ -308,7 +362,7 @@
   function renderHome() {
     var s = C.summary(S, new Date());
     var daily = Math.trunc(s.dailyAllowance);
-    var neg = s.remaining < -0.005;
+    var neg = s.dailyAllowance < -0.005;
     var pct = Math.max(0, Math.min(100, Math.round(s.usedRatio * 100)));
     var barClass = s.level === 'over' ? 'over' : (s.level === 'today-over' ? 'warn' : '');
 
@@ -324,10 +378,11 @@
       html += '<div class="banner warn"><span class="ico">👀</span><div>صرفت النهاردة أكتر من نصيب اليوم بـ <b>' + money(s.overBy) + ' ج.م</b>. بكرة النصيب هيقل.</div></div>';
     }
 
-    html += '<div class="hero' + (neg ? ' neg' : '') + '">' +
+    html += '<div class="hero' + (neg ? ' neg' : '') + '" id="hero-wrap">' +
       '<div class="hero-label">فاضل لك النهاردة</div>' +
-      '<div class="hero-amount"><span class="v">' + fmt(daily, 0) + '</span><span class="cur">ج.م</span></div>' +
-      '<div class="hero-sub">' + (s.daysLeft === 1 ? 'آخر يوم في الدورة، ده كل اللي فاضل' : 'الفاضل بعد الثابت مقسوم على ' + daysText(s.daysLeft)) + '</div>' +
+      '<div class="hero-amount"><span class="v" id="hero-v">' + fmt(daily, 0) + '</span><span class="cur">ج.م</span></div>' +
+      '<div class="hero-sub" id="hero-sub">' + heroSub(s) + '</div>' +
+      '<div class="hero-day">يوم <b class="num">' + s.dayIndex + '</b> من <b class="num">' + s.cycleDays + '</b>' + (s.dayIndex === 1 ? ' · الدورة بدأت النهاردة' : '') + '</div>' +
       '</div>';
 
     html += '<div class="stats">' +
@@ -339,13 +394,15 @@
         '<div class="stat-label">' + (s.daysLeft === 1 ? 'آخر يوم' : 'شاملة النهاردة') + '</div></div>' +
       '</div>';
 
+    html += cashCard();
+
     html += '<div class="bar-wrap">' +
       '<div class="bar-top"><span>صرفت في الدورة</span><span><span class="num">' + fmt(s.spent) + '</span> من <span class="num">' + fmt(s.spendable) + '</span></span></div>' +
       '<div class="bar ' + barClass + '"><i style="width:' + pct + '%"></i></div>' +
       '</div>';
 
     html += '<p class="cycle-note">صرفت النهاردة <b class="num">' + fmt(s.spentToday) + '</b> ج.م · نصيب النهاردة <b class="num">' + fmt(s.todayAllowance) + '</b> ج.م</p>';
-    html += '<p class="cycle-note">الدورة: ' + dayLabel(s.cycleStart) + ' → ' + dayLabel(s.lastDay) + '</p>';
+    html += '<p class="cycle-note">الدورة: ' + dayLabel(s.cycleStart) + ' → ' + dayLabel(s.lastDay) + ' (يوم القبض ' + s.payday + ') · يوم <b class="num">' + s.dayIndex + '</b> من <b class="num">' + s.cycleDays + '</b> · ' + (s.daysLeft === 1 ? 'آخر يوم' : 'فاضل ' + daysText(s.daysLeft)) + '</p>';
 
     if (s.annualDue > 0) {
       html += '<div class="card" style="margin-top:14px">' +
@@ -432,6 +489,7 @@
     var html = '<div class="view-head"><h1>الإعدادات</h1><p>الأرقام دي بتتحسب عليها الشاشة الرئيسية.</p></div>';
 
     html += salaryCard();
+    html += cashCard();
     html += householdCard();
 
     html += '<div class="card">' +
@@ -464,7 +522,7 @@
 
     html += '<div class="card">' +
       '<div class="card-title">عن التطبيق</div>' +
-      '<p class="about"><b>فاضل كام</b>: ميزانية شخصية بسيطة. الرقم الكبير هو الفاضل لك النهاردة: الراتب ناقص الثابت (فواتير + أقساط + جمعية + جانبي + أطفال) ناقص المصروف السنوي المستحق في الدورة، ناقص اللي صرفته، مقسوم على الأيام الباقية.<br><br>' +
+      '<p class="about"><b>فاضل كام</b>: ميزانية شخصية بسيطة. الرقم الكبير هو الفاضل لك النهاردة: لو كتبت «الفلوس اللي في إيدك» بيتقسم المبلغ ده على الأيام الفاضلة؛ ولو سبتها فاضية بيقسم الفاضل المحسوب (الراتب ناقص الثابت ناقص المصروف السنوي المستحق ناقص اللي صرفته).<br><br>' +
       'مفيش حساب، مفيش إعلانات، ومفيش أي اتصال بالإنترنت. الإصدار 1.0</p>' +
       '</div>';
 
@@ -479,14 +537,16 @@
     if (!el || !inp) { return; }
     var s = C.summary(S, new Date());
     var amt = parseNum(inp.value);
-    var after = s.remaining - amt;
+    var basis = s.hasCash ? s.cash : s.remaining;
+    var after = basis - amt;
     var dailyAfter = s.daysLeft ? after / s.daysLeft : after;
     el.className = 'preview' + (after < 0 ? ' neg' : '');
     if (!amt) {
-      el.innerHTML = 'فاضل لك النهاردة <b class="num">' + fmt(Math.trunc(s.dailyAllowance), 0) + '</b> ج.م · فاضل للشهر <b class="num">' + fmt(s.remaining) + '</b> ج.م';
+      el.innerHTML = 'فاضل لك النهاردة <b class="num">' + fmt(Math.trunc(s.dailyAllowance), 0) + '</b> ج.م · ' +
+        (s.hasCash ? 'في إيدك' : 'فاضل للشهر') + ' <b class="num">' + fmt(basis) + '</b> ج.م';
       return;
     }
-    el.innerHTML = 'بعد الخصم: فاضل للشهر <b class="num">' + fmt(after) + '</b> ج.م · النهاردة <b class="num">' + fmt(Math.trunc(dailyAfter), 0) + '</b> ج.م';
+    el.innerHTML = 'بعد الخصم: ' + (s.hasCash ? 'في إيدك' : 'فاضل للشهر') + ' <b class="num">' + fmt(after) + '</b> ج.م · النهاردة <b class="num">' + fmt(Math.trunc(dailyAfter), 0) + '</b> ج.م';
   }
 
   function openSheet() {
@@ -534,6 +594,9 @@
       cat: S.lastCat || 'food',
       note: note ? note.value.trim() : ''
     });
+    if (S.cash !== '' && S.cash !== null && S.cash !== undefined) {
+      S.cash = Math.round((parseNum(S.cash) - amt) * 100) / 100;
+    }
     save();
     closeSheet();
     render();
@@ -592,6 +655,13 @@
     var val = node.value;
 
     if (f === 'salary') { S.salary = parseNum(val); save(); if (!S.setupDone) { updateSetupSummary(); } return true; }
+    if (f === 'cash') {
+      S.cash = (val.trim() === '' ? '' : parseNum(val));
+      save();
+      updateCashEchoes();
+      if (isChange) { if (!S.setupDone) { updateSetupSummary(); } else { render(); } }
+      return true;
+    }
     if (f === 'people') { S.people = Math.max(1, Math.round(parseNum(val)) || 1); save(); return true; }
     if (f === 'childTotal') { S.childTotal = parseNum(val); save(); if (!S.setupDone) { updateSetupSummary(); } return true; }
     if (f === 'payday') { S.payday = C.clampPayday(val); save(); if (isChange) { render(); } return true; }
@@ -731,7 +801,14 @@
         text: 'هيتشال من حساب الشهر.',
         ok: 'امسح',
         onOk: function () {
-          S.expenses = S.expenses.filter(function (e) { return e.id !== eid; });
+          var gone = null;
+          S.expenses = S.expenses.filter(function (e) {
+            if (e.id === eid) { gone = e; return false; }
+            return true;
+          });
+          if (gone && S.cash !== '' && S.cash !== null && S.cash !== undefined) {
+            S.cash = Math.round((parseNum(S.cash) + parseNum(gone.amount)) * 100) / 100;
+          }
           save();
           render();
           toast('اتمسح');
@@ -751,10 +828,15 @@
         text: 'هتمسح مصاريف ' + dayLabel(s.cycleStart) + ' → ' + dayLabel(s.lastDay) + ' بس. الراتب والثابت هيفضلوا زي ما هما.',
         ok: 'امسح',
         onOk: function () {
+          var back = 0;
           S.expenses = S.expenses.filter(function (e) {
             var st = C.stampOf(new Date(e.ts));
-            return st < s.cycleStart || st >= s.cycleEnd;
+            if (st >= s.cycleStart && st < s.cycleEnd) { back += parseNum(e.amount); return false; }
+            return true;
           });
+          if (back && S.cash !== '' && S.cash !== null && S.cash !== undefined) {
+            S.cash = Math.round((parseNum(S.cash) + back) * 100) / 100;
+          }
           save();
           render();
           toast('اتمسحت');

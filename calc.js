@@ -166,14 +166,20 @@
     }
 
     var remaining = spendable - spent;
-    var dailyAllowance = remaining / daysLeft;
-    var todayAllowance = (spendable - spentBefore) / daysLeft;
+
+    /* لو كتب الفلوس اللي في إيده فعلاً، هي الأساس في الحساب بدل الرقم المحسوب */
+    var hasCash = !!(state && state.cash !== '' && state.cash !== null && state.cash !== undefined);
+    var cash = hasCash ? toNum(state.cash) : 0;
+    var basis = hasCash ? cash : remaining;
+
+    var dailyAllowance = basis / daysLeft;
+    var todayAllowance = (basis + spentToday) / daysLeft;
 
     var level = 'ok';
     var overBy = 0;
-    if (remaining < -0.005) {
+    if (basis < -0.005) {
       level = 'over';
-      overBy = -remaining;
+      overBy = -basis;
     } else if (spentToday > todayAllowance + 0.005) {
       level = 'today-over';
       overBy = spentToday - todayAllowance;
@@ -210,6 +216,9 @@
       spentToday: spentToday,
       expenseCount: count,
       remaining: remaining,
+      hasCash: hasCash,
+      cash: cash,
+      cashGap: hasCash ? cash - remaining : 0,
       dailyAllowance: dailyAllowance,
       todayAllowance: todayAllowance,
       initialDaily: spendable / cycleDays,
