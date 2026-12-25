@@ -444,6 +444,109 @@
     return html;
   }
 
+  /* ---------------- تحديث التطبيق ---------------- */
+
+  var APK_RELEASE_URL = 'https://github.com/MAD-Republic/fadel-kam/releases/latest';
+  var UPD = { state: 'idle', current: null, latest: null, note: '' };
+
+  function nativeUpdater() {
+    return (typeof window.AndroidUpdater !== 'undefined' && window.AndroidUpdater) ? window.AndroidUpdater : null;
+  }
+
+  /* رقم النسخة اللي متسطّبة (بييجي من جافا، ومفيش في نسخة الويب) */
+  function updVersion() {
+    if (UPD.current) { return UPD.current; }
+    var n = nativeUpdater();
+    if (!n) { return null; }
+    try { UPD.current = JSON.parse(n.version()); } catch (e) { UPD.current = null; }
+    return UPD.current;
+  }
+
+  function updBox() {
+    var n = nativeUpdater();
+    if (!n) {
+      return '<p class="card-hint">التحديث ده للتطبيق اللي على الموبايل بس. انت دلوقتي على نسخة الويب، ودي بتتحدّث لوحدها أول ما تفتحها.</p>' +
+        '<a class="btn ghost" href="' + APK_RELEASE_URL + '" rel="noopener">تحميل آخر نسخة للموبايل</a>';
+    }
+    var cur = updVersion();
+    var curName = (cur && cur.versionName) ? cur.versionName : '';
+    var head = '<p class="card-hint">بيسأل GitHub على آخر نسخة، ولو فيه أحدث بينزّلها ويسطّبها فوق النسخة اللي عندك.' +
+      (curName ? ' انت دلوقتي على نسخة <b class="num">' + esc(curName) + '</b>.' : '') + '</p>';
+
+    if (UPD.state === 'checking') {
+      return head + '<p class="upd-line">بيدوّر على آخر نسخة…</p>';
+    }
+    if (UPD.state === 'available') {
+      var ln = (UPD.latest && UPD.latest.latestVersionName) ? UPD.latest.latestVersionName : '';
+      return head + '<p class="upd-line ok">فيه نسخة جديدة' +
+        (ln ? ' (<b class="num">' + esc(ln) + '</b>)' : '') + '.</p>' +
+        '<button class="btn" data-act="install-update">نزّل وسطّب</button>';
+    }
+    if (UPD.state === 'current') {
+      return head + '<p class="upd-line ok">انت على آخر نسخة.</p>' +
+        '<button class="btn ghost" data-act="check-update">تحقّق تاني</button>';
+    }
+    if (UPD.state === 'permission') {
+      return head + '<p class="upd-line warn">محتاج إذن «تسطيب تطبيقات غير معروفة» لفاضل كام. الإعدادات اتفتحت، فعّل الإذن وارجع للتطبيق وبعدين اضغط الزرار تاني.</p>' +
+        '<button class="btn" data-act="install-update">نزّل وسطّب</button>';
+    }
+    if (UPD.state === 'downloading') {
+      return head + '<p class="upd-line">بينزّل النسخة الجديدة… سيبه لحد ما شاشة التسطيب تفتح.</p>';
+    }
+    if (UPD.state === 'installing') {
+      return head + '<p class="upd-line ok">فتحت شاشة التسطيب. كمّل «تثبيت» من هناك.</p>' +
+        '<button class="btn ghost" data-act="check-update">تحقّق تاني</button>';
+    }
+    if (UPD.state === 'error') {
+      return head + '<p class="upd-line warn">' + esc(UPD.note || 'مش قادر أوصل لسيرفر التحديث.') + '</p>' +
+        '<button class="btn ghost" data-act="check-update">جرّب تاني</button>';
+    }
+    return head + '<button class="btn" data-act="check-update">تحديث</button>';
+  }
+
+  function updateCard() {
+    return '<div class="card"><div class="card-title">تحديث التطبيق</div><div id="upd-box">' + updBox() + '</div></div>';
+  }
+
+  function paintUpdate() {
+    var b = document.getElementById('upd-box');
+    if (b) { b.innerHTML = updBox(); }
+  }
+
+  /* الردود من جافا */
+  window.onUpdateCheck = function (raw) {
+    var d = null;
+    try { d = JSON.parse(raw); } catch (e) { d = null; }
+    if (!d || !d.ok) {
+      UPD.state = 'error';
+      UPD.note = 'مش قادر أوصل لسيرفر التحديث. اتأكد من النت وجرّب تاني.';
+      paintUpdate();
+      return;
+    }
+    if (d.current) { UPD.current = d.current; }
+    var cur = UPD.current || {};
+    UPD.latest = d;
+    var curCode = Number(cur.versionCode) || 0;
+    var newCode = Number(d.latestVersionCode) || 0;
+    UPD.state = (newCode > curCode) ? 'available' : 'current';
+    UPD.note = '';
+    paintUpdate();
+  };
+
+  window.onUpdateInstall = function (raw) {
+    var d = null;
+    try { d = JSON.parse(raw); } catch (e) { d = null; }
+    var st = (d && d.state) ? d.state : 'error';
+    if (st === 'downloading' || st === 'installing' || st === 'permission') {
+      UPD.state = st;
+      UPD.note = '';
+    } else {
+      UPD.state = 'error';
+      UPD.note = 'التنزيل ما كملش. جرّب تاني، ولو فضل بيفشل نزّل النسخة من صفحة الإصدارات.';
+    }
+    paintUpdate();
+  };
+
   /* ---------------- شاشة الإعداد ---------------- */
 
   function renderSetup() {
@@ -657,6 +760,7 @@
 
     html += annualCard();
     html += debtsCard();
+    html += updateCard();
 
     html += '<div class="card">' +
       '<div class="card-title">البيانات</div>' +
@@ -669,7 +773,7 @@
       '<div class="card-title">عن التطبيق</div>' +
       '<p class="about"><b>فاضل كام</b>: ميزانية شخصية بسيطة. الرقم الكبير هو الفاضل لك النهاردة: لو كتبت «الفلوس اللي في إيدك» بيتقسم المبلغ ده (بعد خصم الديون المستحقة) على الأيام الفاضلة؛ ولو سبتها فاضية بيقسم الفاضل المحسوب (الراتب ناقص الثابت ناقص المصروف السنوي المستحق ناقص الديون المستحقة ناقص اللي صرفته).<br><br>' +
       'تقدر تعدّل أي بند دخلته في أي وقت: المصاريف، الديون، الفواتير، الأقساط، المصروف السنوي، والفلوس اللي في إيدك.<br><br>' +
-      'مفيش حساب، مفيش إعلانات، ومفيش أي اتصال بالإنترنت. الإصدار 1.1</p>' +
+      'مفيش حساب ومفيش إعلانات. الاتصال بالشبكة الوحيد في التطبيق هو فحص التحديث: بيسأل GitHub لو فيه نسخة أحدث، ومفيش أي حاجة تانية بتتبعت.</p>' +
       '</div>';
 
     document.getElementById('view-settings').innerHTML = html;
@@ -1022,6 +1126,31 @@
       save();
       render();
       toast('يلا بينا');
+      return;
+    }
+
+    if (act === 'check-update') {
+      var nu = nativeUpdater();
+      if (!nu) { toast('التحديث للتطبيق على الموبايل بس'); return; }
+      UPD.state = 'checking';
+      UPD.note = '';
+      paintUpdate();
+      try { nu.check(); } catch (e) {
+        UPD.state = 'error';
+        UPD.note = 'مش قادر أشغّل فحص التحديث.';
+        paintUpdate();
+      }
+      return;
+    }
+
+    if (act === 'install-update') {
+      var ni = nativeUpdater();
+      if (!ni) { toast('التحديث للتطبيق على الموبايل بس'); return; }
+      try { ni.install(); } catch (e) {
+        UPD.state = 'error';
+        UPD.note = 'مش قادر أبدأ التنزيل.';
+        paintUpdate();
+      }
       return;
     }
 

@@ -17,8 +17,8 @@ import androidx.webkit.WebViewAssetLoader;
 /**
  * غلاف بسيط حول تطبيق الويب «فاضل كام».
  * الملفات بتتقدّم من جوه الـ APK عبر https://appassets.androidplatform.net/ ،
- * فالتطبيق شغال أوفلاين بالكامل. التطبيق مفيهوش صلاحية إنترنت أصلاً،
- * والاتصالات بالشبكة مقفولة على مستوى الـ WebView كمان.
+ * فالتطبيق شغال أوفلاين بالكامل. الاتصال بالشبكة الوحيد اللي في التطبيق هو
+ * فحص التحديث اللي بيحصل في جافا (Updater)، والـ WebView نفسه لسه مقفول عن الشبكة.
  */
 public class MainActivity extends Activity {
 
@@ -49,11 +49,14 @@ public class MainActivity extends Activity {
         s.setAllowUniversalAccessFromFileURLs(false);
         s.setDatabaseEnabled(true);
         try {
-            // من غير صلاحية إنترنت، الشبكة مقفولة أصلاً؛ ده تأكيد زيادة.
+            // الصفحة نفسها مش بتعمل أي اتصال بالشبكة؛ فحص التحديث بيتعمل في جافا.
             s.setBlockNetworkLoads(true);
         } catch (SecurityException ignored) {
-            // لو الصلاحية موجودة في نسخة قديمة، الـ blockNetworkLoads محتاج الصلاحية غايبة.
+            // لو الصلاحية مش موجودة في نسخة قديمة، الـ blockNetworkLoads محتاج الصلاحية غايبة.
         }
+
+        // واجهة جافا اللي بتشيّك على التحديث وتسطّبه
+        web.addJavascriptInterface(new Updater(this, web), "AndroidUpdater");
 
         web.setWebViewClient(new WebViewClient() {
             @Override

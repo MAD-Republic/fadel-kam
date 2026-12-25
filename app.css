@@ -382,6 +382,12 @@ input:focus, select:focus, textarea:focus { border-color: var(--accent); }
 .due-item { padding: 9px 0; border-bottom: 1px solid #1e252d; }
 .due-item:last-child { border-bottom: 0; }
 
+/* ===== تحديث التطبيق ===== */
+.upd-line { font-size: 13.5px; margin: 0 0 10px; color: var(--text); line-height: 1.7; }
+.upd-line.ok { color: var(--accent); }
+.upd-line.warn { color: var(--warn); }
+a.btn { text-align: center; text-decoration: none; }
+
 .exp-row { cursor: pointer; }
 .exp-row .pen { color: #5d6a78; font-size: 13px; }
 .exp-row:active { background: var(--card-2); }

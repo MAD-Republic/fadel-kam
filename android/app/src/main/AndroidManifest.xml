@@ -1,7 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
-    <!-- مفيش صلاحية إنترنت خالص: التطبيق شغال من الملفات اللي جواه بس. -->
+    <!-- التطبيق شغال من الملفات اللي جواه بس. صلاحية الإنترنت موجودة لحاجة واحدة:
+         إنه يسأل GitHub عن آخر نسخة وينزّل الـ APK الجديد لما تضغط «تحديث».
+         الـ WebView نفسه لسه مقفول عن الشبكة (setBlockNetworkLoads). -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <!-- عشان يقدر يسلّم الـ APK الجديد لتطبيق التسطيب في الأندرويد -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
     <application
         android:allowBackup="true"
@@ -21,5 +26,16 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <!-- مشاركة ملف الـ APK اللي اتنزّل مع تطبيق التسطيب -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.fileprovider"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/file_paths" />
+        </provider>
     </application>
 </manifest>
