@@ -135,6 +135,81 @@
     return limit ? out.slice(0, limit) : out;
   }
 
+  /* ---------------- الديون المؤجلة ---------------- */
+
+  /* تاريخ الاستحقاق: yyyy-mm-dd أو نص تاريخ؛ فاضي معناه إنه مستحق دلوقتي */
+  function dueStamp(v) {
+    if (v === null || v === undefined) { return null; }
+    var s = String(v).trim();
+    if (!s) { return null; }
+    var m = /^(\d{4})-(\d{1,2})-(\d{1,2})/.exec(s);
+    if (m) { return Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])); }
+    var d = new Date(s);
+    if (isNaN(d.getTime())) { return null; }
+    return Date.UTC(d.getFullYear(), d.getMonth(), d.getDate());
+  }
+
+  /* الديون اللي لسه عليها فلوس (مش متعلّمة مدفوعة)، الأقرب استحقاق الأول */
+  function debtList(state, now) {
+    var today = stampOf(now == null ? new Date() : now);
+    var list = (state && state.debts) || [];
+    var out = [];
+    for (var i = 0; i < list.length; i++) {
+      var d = list[i] || {};
+      if (d.paid) { continue; }
+      var amount = toNum(d.amount);
+      if (!amount) { continue; }
+      var due = dueStamp(d.due);
+      out.push({
+        id: d.id,
+        name: d.name || 'دين',
+        amount: amount,
+        due: (due == null ? today : due),
+        dated: due != null
+      });
+    }
+    out.sort(function (a, b) { return a.due - b.due; });
+    return out;
+  }
+
+  /* الديون المستحقة في الدورة دي: اللي ميعادها جواها أو عدّى (المتأخر مبيختفيش) */
+  function debtsInCycle(state, cycle, now) {
+    var today = stampOf(now == null ? new Date() : now);
+    var all = debtList(state, now);
+    var out = [];
+    for (var i = 0; i < all.length; i++) {
+      if (all[i].due >= cycle.end) { continue; }
+      out.push({
+        id: all[i].id,
+        name: all[i].name,
+        amount: all[i].amount,
+        due: all[i].due,
+        daysAway: Math.round((all[i].due - today) / DAY),
+        overdue: all[i].due < today,
+        undated: !all[i].dated
+      });
+    }
+    return out;
+  }
+
+  /* ديون مستحقة بعد الدورة الحالية */
+  function debtsUpcoming(state, cycle, now) {
+    var today = stampOf(now == null ? new Date() : now);
+    var all = debtList(state, now);
+    var out = [];
+    for (var i = 0; i < all.length; i++) {
+      if (all[i].due < cycle.end) { continue; }
+      out.push({
+        id: all[i].id,
+        name: all[i].name,
+        amount: all[i].amount,
+        due: all[i].due,
+        daysAway: Math.round((all[i].due - today) / DAY)
+      });
+    }
+    return out;
+  }
+
   /* كل الأرقام اللي الشاشة الرئيسية محتاجاها */
   function summary(state, now) {
     var today = stampOf(now == null ? new Date() : now);
@@ -150,7 +225,16 @@
     var annualDue = 0;
     for (var a = 0; a < annualItems.length; a++) { annualDue += annualItems[a].amount; }
 
-    var spendable = salary - fixed - annualDue;
+    /* الديون المستحقة في الدورة (أو اللي فات ميعادها) بتتحسب زي المصروف السنوي:
+       متخصومة من المتاح قبل ما تبدأ تصرف، ومش مصروف مسجل */
+    var debtItems = debtsInCycle(state, cyc, now);
+    var debtsDue = 0;
+    for (var d0 = 0; d0 < debtItems.length; d0++) { debtsDue += debtItems[d0].amount; }
+    var openDebts = debtList(state, now);
+    var debtsOpenTotal = 0;
+    for (var d1 = 0; d1 < openDebts.length; d1++) { debtsOpenTotal += openDebts[d1].amount; }
+
+    var spendable = salary - fixed - annualDue - debtsDue;
 
     var spent = 0, spentBefore = 0, spentToday = 0, count = 0;
     var list = (state && state.expenses) || [];
@@ -170,7 +254,9 @@
     /* لو كتب الفلوس اللي في إيده فعلاً، هي الأساس في الحساب بدل الرقم المحسوب */
     var hasCash = !!(state && state.cash !== '' && state.cash !== null && state.cash !== undefined);
     var cash = hasCash ? toNum(state.cash) : 0;
-    var basis = hasCash ? cash : remaining;
+    /* لو كتب الفلوس اللي في إيده، المستحق (ديون) بيتخصم منها برضه، عشان الرقم
+       اليومي ميلخبطش لو عليه دين لازم يتدفع قبل آخر الشهر */
+    var basis = hasCash ? (cash - debtsDue) : remaining;
 
     var dailyAllowance = basis / daysLeft;
     var todayAllowance = (basis + spentToday) / daysLeft;
@@ -210,6 +296,12 @@
       annualItems: annualItems,
       annualDue: annualDue,
       annualUpcoming: annualUpcoming(state, now, 3),
+      debtItems: debtItems,
+      debtsDue: debtsDue,
+      debtsUpcoming: debtsUpcoming(state, cyc, now),
+      debtsOpen: openDebts,
+      debtsOpenTotal: debtsOpenTotal,
+      dueNow: annualDue + debtsDue,
       spendable: spendable,
       spent: spent,
       spentBefore: spentBefore,
@@ -218,6 +310,7 @@
       remaining: remaining,
       hasCash: hasCash,
       cash: cash,
+      basis: basis,
       cashGap: hasCash ? cash - remaining : 0,
       dailyAllowance: dailyAllowance,
       todayAllowance: todayAllowance,
@@ -254,6 +347,10 @@
     childrenTotal: childrenTotal,
     annualList: annualList,
     annualInCycle: annualInCycle,
-    annualUpcoming: annualUpcoming
+    annualUpcoming: annualUpcoming,
+    dueStamp: dueStamp,
+    debtList: debtList,
+    debtsInCycle: debtsInCycle,
+    debtsUpcoming: debtsUpcoming
   };
 }));

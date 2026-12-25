@@ -285,5 +285,78 @@ check('صرف النهاردة: نصيب النهاردة قبل الصرف', cs
 check('صرف النهاردة: تحذير النهاردة', cs.level, 'today-over');
 check('صرف النهاردة: زيادة النهاردة', cs.overBy, 700);
 
+console.log('\n--- 22) الديون المؤجلة ---');
+var noDebt = C.summary(baseState(), st(2026, 12, 22));
+check('من غير ديون: فاضل الشهر', noDebt.remaining, 7120);
+check('من غير ديون: اليومي', noDebt.dailyAllowance, 7120 / 3);
+
+var inCycle = baseState();
+inCycle.debts = [{ name: 'دين لخالد', amount: 1000, due: '2026-12-24' }];
+var d1 = C.summary(inCycle, st(2026, 12, 22));
+check('دين جوه الدورة: مستحق الدورة', d1.debtsDue, 1000);
+check('دين جوه الدورة: المتاح', d1.spendable, 7890 - 1000);
+check('دين جوه الدورة: فاضل الشهر', d1.remaining, 6120);
+check('دين جوه الدورة: اليومي', d1.dailyAllowance, 6120 / 3);
+check('دين جوه الدورة: مش متأخر', d1.debtItems[0].overdue, false);
+check('دين جوه الدورة: مفيش ديون جاية', d1.debtsUpcoming.length, 0);
+check('دين جوه الدورة: إجمالي اللي عليه', d1.debtsOpenTotal, 1000);
+
+var later = baseState();
+later.debts = [{ name: 'دين لخالد', amount: 1000, due: '2027-01-10' }];
+var d2 = C.summary(later, st(2026, 12, 22));
+check('دين بعد الدورة: مش متخصوم', d2.debtsDue, 0);
+check('دين بعد الدورة: فاضل الشهر زي ما هو', d2.remaining, 7120);
+check('دين بعد الدورة: اليومي زي ما هو', d2.dailyAllowance, 7120 / 3);
+check('دين بعد الدورة: ظاهر في الجاي', d2.debtsUpcoming.length, 1);
+check('دين بعد الدورة: بعد كام يوم', d2.debtsUpcoming[0].daysAway, 19);
+check('دين بعد الدورة: لسه محسوب في اللي عليه', d2.debtsOpenTotal, 1000);
+
+var edge = baseState();
+edge.debts = [{ name: 'على أول يوم القبض', amount: 500, due: '2026-12-25' }];
+var d3 = C.summary(edge, st(2026, 12, 22));
+check('دين يوم القبض بالظبط: مش في الدورة دي', d3.debtsDue, 0);
+check('دين يوم القبض بالظبط: في الجاي', d3.debtsUpcoming.length, 1);
+
+var late = baseState();
+late.debts = [{ name: 'دين قديم', amount: 700, due: '2026-11-01' }];
+var d4 = C.summary(late, st(2026, 12, 22));
+check('دين متأخر: بيتحسب', d4.debtsDue, 700);
+check('دين متأخر: معلّم متأخر', d4.debtItems[0].overdue, true);
+check('دين متأخر: فاضل الشهر', d4.remaining, 7120 - 700);
+
+var undated = baseState();
+undated.debts = [{ name: 'من غير ميعاد', amount: 300, due: '' }];
+var d5 = C.summary(undated, st(2026, 12, 22));
+check('دين من غير ميعاد: بيتحسب دلوقتي', d5.debtsDue, 300);
+check('دين من غير ميعاد: معلّم كده', d5.debtItems[0].undated, true);
+check('دين من غير ميعاد: مش متأخر', d5.debtItems[0].overdue, false);
+
+var paid = baseState();
+paid.debts = [{ name: 'اتدفع', amount: 1000, due: '2026-12-24', paid: true }];
+var d6 = C.summary(paid, st(2026, 12, 22));
+check('دين مدفوع: مش متخصوم', d6.debtsDue, 0);
+check('دين مدفوع: مش في اللي عليه', d6.debtsOpenTotal, 0);
+check('دين مدفوع: فاضل الشهر زي ما هو', d6.remaining, 7120);
+
+var two = baseState();
+two.debts = [
+  { name: 'دين جوه الدورة', amount: 1000, due: '2026-12-24' },
+  { name: 'دين بعدها', amount: 400, due: '2027-02-01' },
+  { name: 'دين مدفوع', amount: 900, due: '2026-12-20', paid: true }
+];
+var d7 = C.summary(two, st(2026, 12, 22));
+check('أكتر من دين: المستحق دلوقتي', d7.debtsDue, 1000);
+check('أكتر من دين: الجاي', d7.debtsUpcoming.length, 1);
+check('أكتر من دين: إجمالي اللي عليه', d7.debtsOpenTotal, 1400);
+
+var withDebtCash = baseState();
+withDebtCash.cash = 5400;
+withDebtCash.debts = [{ name: 'دين جوه الدورة', amount: 1000, due: '2026-12-24' }];
+var d8 = C.summary(withDebtCash, st(2026, 12, 22));
+check('فيه فلوس + دين: الأساس بعد خصم الدين', d8.basis, 4400);
+check('فيه فلوس + دين: اليومي', d8.dailyAllowance, 4400 / 3);
+check('فيه فلوس + دين: الفلوس زي ما كتبها', d8.cash, 5400);
+check('فيه فلوس + دين: المحسوب لسه فيه الدين', d8.remaining, 6120);
+
 console.log(fails === 0 ? '\nكل الاختبارات نجحت' : '\nفيه ' + fails + ' اختبار فشل');
 process.exit(fails === 0 ? 0 : 1);

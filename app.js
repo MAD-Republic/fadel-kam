@@ -18,6 +18,10 @@
   var MONTHS = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
   var QUICK = [10, 20, 50, 100, 200];
 
+  /* تصنيف بيتسجل لوحده (مصروف الدين اللي بيتسجل أوتوماتيك لما تعلّم الدين مدفوع)،
+     ومش معروض في قائمة المصروف الجديد */
+  var HIDDEN_CATS = [{ id: 'debt', name: 'دين', e: '💳' }];
+
   var S = load();
   var view = 'home';
 
@@ -55,7 +59,22 @@
   function todayStamp() { return C.stampOf(new Date()); }
   function catOf(id) {
     for (var i = 0; i < CATS.length; i++) { if (CATS[i].id === id) { return CATS[i]; } }
+    for (var j = 0; j < HIDDEN_CATS.length; j++) { if (HIDDEN_CATS[j].id === id) { return HIDDEN_CATS[j]; } }
     return CATS[CATS.length - 1];
+  }
+
+  function pad2(n) { return (n < 10 ? '0' : '') + n; }
+  /* تاريخ من رقم يوم UTC لصيغة yyyy-mm-dd (اللي بتفهمها خانة التاريخ) */
+  function ymdStamp(stamp) {
+    var p = C.partsOf(stamp);
+    return p.y + '-' + pad2(p.m + 1) + '-' + pad2(p.d);
+  }
+  function ymd(date) { return ymdStamp(C.stampOf(date)); }
+  /* من yyyy-mm-dd لوقت مسجل (ظهر اليوم بتوقيت الجهاز، بعيد عن مشاكل التوقيت) */
+  function isoOfYmd(v) {
+    var m = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(String(v || '').trim());
+    if (!m) { return null; }
+    return new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]), 12, 0, 0).toISOString();
   }
   function inputVal(v) { return (v === '' || v === null || v === undefined) ? '' : fmt(v); }
 
@@ -96,6 +115,7 @@
         { id: uid(), name: 'العيد', amount: '', month: 3 }
       ],
       expenses: [],
+      debts: [],
       lastCat: 'food'
     };
   }
@@ -110,6 +130,7 @@
       if (!Array.isArray(s.expenses)) { s.expenses = []; }
       if (!Array.isArray(s.children)) { s.children = []; }
       if (!Array.isArray(s.annual)) { s.annual = []; }
+      if (!Array.isArray(s.debts)) { s.debts = []; }
       if (!s.lastCat) { s.lastCat = 'food'; }
       if (s.cash === undefined || s.cash === null) { s.cash = ''; }
       if (!s.household) { s.household = 'family'; }
@@ -134,6 +155,59 @@
     return false;
   }
 
+  function findExpense(id) {
+    for (var i = 0; i < S.expenses.length; i++) { if (S.expenses[i].id === id) { return S.expenses[i]; } }
+    return null;
+  }
+
+  function findDebt(id) {
+    for (var i = 0; i < S.debts.length; i++) { if (S.debts[i].id === id) { return S.debts[i]; } }
+    return null;
+  }
+
+  /* الفلوس اللي في إيده بتتظبط مع كل تسجيل أو تعديل أو مسح لمصروف */
+  function cashAdd(delta) {
+    if (!delta) { return; }
+    if (S.cash === '' || S.cash === null || S.cash === undefined) { return; }
+    S.cash = Math.round((parseNum(S.cash) + delta) * 100) / 100;
+  }
+
+  /* لما الدين يتعلّم مدفوع، بيتسجل مصروف بالفلوس اللي خرجت فعلًا،
+     عشان ما يتعدّش مرتين: مرة في المستحق ومرة في المصروف */
+  function addDebtExpense(d) {
+    var amount = parseNum(d.amount);
+    if (!(amount > 0)) { return; }
+    S.expenses.push({
+      id: uid(),
+      ts: new Date().toISOString(),
+      amount: Math.round(amount * 100) / 100,
+      cat: 'debt',
+      note: d.name || 'دين',
+      debtId: d.id
+    });
+    cashAdd(-amount);
+  }
+
+  function removeDebtExpense(debtId) {
+    var back = 0;
+    S.expenses = S.expenses.filter(function (e) {
+      if (e.debtId === debtId) { back += parseNum(e.amount); return false; }
+      return true;
+    });
+    cashAdd(back);
+  }
+
+  function syncDebtExpense(d) {
+    for (var i = 0; i < S.expenses.length; i++) {
+      if (S.expenses[i].debtId === d.id) {
+        var old = parseNum(S.expenses[i].amount);
+        S.expenses[i].amount = Math.round(parseNum(d.amount) * 100) / 100;
+        S.expenses[i].note = d.name || 'دين';
+        cashAdd(old - S.expenses[i].amount);
+      }
+    }
+  }
+
   /* ---------------- أجزاء الشاشات (مشتركة بين الإعداد والإعدادات) ---------- */
 
   /* سطر بيوضح الدورة الحالية: يوم كام من كام وفاضل كام يوم */
@@ -146,8 +220,11 @@
 
   function heroSub(s) {
     if (s.daysLeft === 1) { return 'آخر يوم في الدورة، ده كل اللي فاضل'; }
-    if (s.hasCash) { return 'الفلوس اللي في إيدك مقسومة على الأيام الفاضلة (' + daysText(s.daysLeft) + ')'; }
-    return 'الفاضل بعد الثابت مقسوم على ' + daysText(s.daysLeft);
+    if (s.hasCash) {
+      var b = s.debtsDue > 0 ? 'الفلوس اللي في إيدك بعد خصم المستحق' : 'الفلوس اللي في إيدك';
+      return b + ' مقسومة على الأيام الفاضلة (' + daysText(s.daysLeft) + ')';
+    }
+    return 'الفاضل بعد الثابت' + (s.debtsDue > 0 ? ' والمستحق' : '') + ' مقسوم على ' + daysText(s.daysLeft);
   }
 
   function cashEcho(s) {
@@ -245,7 +322,8 @@
         '<p class="card-hint" style="margin:6px 0 0">بتتحسب مرة واحدة. لو حطيت مبلغ لكل طفل، البند ده بيتجاهل.</p></div>';
     }
 
-    html += '</div>';
+    html += '</div>';   /* قفل خانة الأطفال */
+    html += '</div>';   /* قفل الكارت */
     return html;
   }
 
@@ -319,6 +397,53 @@
     return out;
   }
 
+  /* ---------------- الديون المؤجلة ---------------- */
+
+  function debtWhen(d) {
+    if (d.paid) { return { label: 'مدفوع', cls: 'paid' }; }
+    var due = C.dueStamp(d.due);
+    var today = todayStamp();
+    if (due === null) { return { label: 'مستحق دلوقتي', cls: 'now' }; }
+    if (due < today) { return { label: 'متأخر من ' + dayLabel(due), cls: 'late' }; }
+    if (due === today) { return { label: 'مستحق النهاردة', cls: 'now' }; }
+    var days = Math.round((due - today) / C.DAY);
+    return { label: 'مستحق ' + dayLabel(due) + ' · بعد ' + daysText(days), cls: 'later' };
+  }
+
+  function debtRow(d) {
+    var w = debtWhen(d);
+    return '<button class="debt-row' + (d.paid ? ' paid' : '') + '" data-act="edit-debt" data-id="' + d.id + '">' +
+      '<span class="dw"><b>' + esc(d.name || 'دين') + '</b>' +
+      '<span class="debt-when ' + w.cls + '">' + w.label + '</span></span>' +
+      '<span class="amt num">' + fmt(d.amount) + '</span></button>';
+  }
+
+  function debtsCard() {
+    var s = C.summary(S, new Date());
+    var open = S.debts.filter(function (d) { return !d.paid; });
+    var paid = S.debts.filter(function (d) { return d.paid; });
+    open.sort(function (a, b) {
+      var x = C.dueStamp(a.due), y = C.dueStamp(b.due);
+      if (x === null) { x = todayStamp(); }
+      if (y === null) { y = todayStamp(); }
+      return x - y;
+    });
+    var html = '<div class="card">' +
+      '<div class="card-title">ديون مؤجلة <span class="num" style="color:' + (s.debtsOpenTotal ? '#f0605a' : '#2fbf71') + ';font-size:13px">' + fmt(s.debtsOpenTotal) + ' ج.م</span></div>' +
+      '<p class="card-hint">فلوس عليك مش من ضمن الأقساط الشهرية: دين لحد، أو مبلغ مستحق في تاريخ. الدين بيتخصم من المتاح في الدورة اللي بيستحق فيها، والمتأخر بيفضل محسوب لحد ما تعلّمه مدفوع. اضغط على أي دين تعدّله.</p>';
+    if (!open.length) {
+      html += '<p class="card-hint" style="margin:10px 0 0">مفيش ديون مسجلة.</p>';
+    } else {
+      html += open.map(debtRow).join('');
+    }
+    if (paid.length) {
+      html += '<p class="card-hint" style="margin:14px 0 0">مدفوع</p>' + paid.map(debtRow).join('');
+    }
+    html += '<button class="add-row" data-act="add-debt">+ أضف دين مؤجل</button>';
+    html += '</div>';
+    return html;
+  }
+
   /* ---------------- شاشة الإعداد ---------------- */
 
   function renderSetup() {
@@ -335,6 +460,7 @@
       gam3eyaCard() +
       fixedCard('side', 'مصروفات جانبية', 'خروجات، هدايا، صيانة، أي حاجة بتحصل كل شهر. ضيف اللي تحبه.', '+ أضف بند') +
       annualCard() +
+      debtsCard() +
       '<div class="summary-line" id="su-summary"></div>' +
       '<button class="btn" data-act="finish-setup">ابدأ</button>' +
       '<p class="card-hint" style="text-align:center;margin:14px 0 0">كل بياناتك بتتسجل على الموبايل بس. مفيش حساب ومفيش سيرفر.</p>';
@@ -404,14 +530,20 @@
     html += '<p class="cycle-note">صرفت النهاردة <b class="num">' + fmt(s.spentToday) + '</b> ج.م · نصيب النهاردة <b class="num">' + fmt(s.todayAllowance) + '</b> ج.م</p>';
     html += '<p class="cycle-note">الدورة: ' + dayLabel(s.cycleStart) + ' → ' + dayLabel(s.lastDay) + ' (يوم القبض ' + s.payday + ') · يوم <b class="num">' + s.dayIndex + '</b> من <b class="num">' + s.cycleDays + '</b> · ' + (s.daysLeft === 1 ? 'آخر يوم' : 'فاضل ' + daysText(s.daysLeft)) + '</p>';
 
-    if (s.annualDue > 0) {
+    if (s.dueNow > 0) {
       html += '<div class="card" style="margin-top:14px">' +
-        '<div class="card-title">مستحق في الدورة دي <span class="num" style="color:#f0b429;font-size:14px">' + fmt(s.annualDue) + ' ج.م</span></div>' +
+        '<div class="card-title">مستحق في الدورة دي <span class="num" style="color:#f0b429;font-size:14px">' + fmt(s.dueNow) + ' ج.م</span></div>' +
         '<p class="card-hint" style="margin-bottom:8px">متخصوم من المتاح قبل ما تبدأ تصرف، مش مصروف مسجل.</p>';
       s.annualItems.forEach(function (a) {
-        html += '<div class="mini-item" style="padding:9px 0;border-bottom:1px solid #1e252d">' +
+        html += '<div class="mini-item due-item">' +
           '<span class="emoji">📅</span><span class="what"><b>' + esc(a.name) + '</b><span>' + MONTHS[a.month - 1] + '</span></span>' +
           '<span class="amt num">' + fmt(a.amount) + '</span></div>';
+      });
+      s.debtItems.forEach(function (d) {
+        var when = d.overdue ? 'متأخر من ' + dayLabel(d.due) : (d.undated ? 'مستحق دلوقتي' : dayLabel(d.due));
+        html += '<div class="mini-item due-item">' +
+          '<span class="emoji">💳</span><span class="what"><b>' + esc(d.name) + '</b><span' + (d.overdue ? ' style="color:#f0605a"' : '') + '>' + when + '</span></span>' +
+          '<span class="amt num">' + fmt(d.amount) + '</span></div>';
       });
       html += '</div>';
     }
@@ -427,12 +559,22 @@
       html += '</div>';
     }
 
+    if (s.debtsUpcoming.length) {
+      html += '<div class="section-title"><span>ديون جاية</span><span style="color:#98a4b2;font-size:12.5px;font-weight:500">مش محسوبة في الدورة دي</span></div><div class="mini-list">';
+      s.debtsUpcoming.slice(0, 3).forEach(function (d) {
+        html += '<div class="mini-item" data-act="edit-debt" data-id="' + d.id + '"><span class="emoji">💳</span>' +
+          '<span class="what"><b>' + esc(d.name) + '</b><span>' + dayLabel(d.due) + ' · بعد ' + daysText(d.daysAway) + '</span></span>' +
+          '<span class="amt num">' + fmt(d.amount) + '</span></div>';
+      });
+      html += '</div>';
+    }
+
     var recent = C.expensesInCycle(S, new Date()).slice(0, 3);
     if (recent.length) {
       html += '<div class="section-title"><span>آخر مصاريف</span><a href="#" data-act="go-expenses">كل المصاريف</a></div>';
       html += '<div class="mini-list">' + recent.map(function (e) {
         var c = catOf(e.cat);
-        return '<div class="mini-item"><span class="emoji">' + c.e + '</span>' +
+        return '<div class="mini-item" data-act="edit-expense" data-id="' + e.id + '"><span class="emoji">' + c.e + '</span>' +
           '<span class="what"><b>' + esc(c.name) + '</b><span>' + (e.note ? esc(e.note) : dayLabel(C.stampOf(new Date(e.ts)))) + '</span></span>' +
           '<span class="amt num">' + fmt(e.amount) + '</span></div>';
       }).join('') + '</div>';
@@ -450,7 +592,8 @@
     var s = C.summary(S, new Date());
     var list = C.expensesInCycle(S, new Date());
     var html = '<div class="view-head"><h1>مصاريف الشهر</h1>' +
-      '<p>' + dayLabel(s.cycleStart) + ' → ' + dayLabel(s.lastDay) + ' · <b class="num">' + fmt(s.spent) + '</b> ج.م في ' + s.expenseCount + ' مصروف</p></div>';
+      '<p>' + dayLabel(s.cycleStart) + ' → ' + dayLabel(s.lastDay) + ' · <b class="num">' + fmt(s.spent) + '</b> ج.م في ' + s.expenseCount + ' مصروف</p>' +
+      '<p style="font-size:12.5px">اضغط على أي مصروف تعدّله في أي وقت.</p></div>';
 
     if (!list.length) {
       html += '<div class="empty"><span class="big">🧾</span>مفيش مصاريف مسجلة في الدورة دي.<br>أول ما تصرف حاجة، سجّلها.</div>';
@@ -469,10 +612,11 @@
         html += '<div class="day-group"><div class="day-head"><b>' + label + '</b><span class="num">' + fmt(total) + ' ج.م</span></div>';
         items.forEach(function (e) {
           var c = catOf(e.cat);
-          html += '<div class="exp-row">' +
+          html += '<div class="exp-row" data-act="edit-expense" data-id="' + e.id + '">' +
             '<span class="emoji">' + c.e + '</span>' +
             '<span class="what"><b>' + esc(c.name) + '</b>' + (e.note ? '<span>' + esc(e.note) + '</span>' : '') + '</span>' +
             '<span class="amt num">' + fmt(e.amount) + '</span>' +
+            '<span class="pen" aria-hidden="true">✎</span>' +
             '<button class="del" data-act="del-expense" data-id="' + e.id + '" aria-label="حذف">✕</button>' +
             '</div>';
         });
@@ -512,6 +656,7 @@
       '</div>';
 
     html += annualCard();
+    html += debtsCard();
 
     html += '<div class="card">' +
       '<div class="card-title">البيانات</div>' +
@@ -522,14 +667,18 @@
 
     html += '<div class="card">' +
       '<div class="card-title">عن التطبيق</div>' +
-      '<p class="about"><b>فاضل كام</b>: ميزانية شخصية بسيطة. الرقم الكبير هو الفاضل لك النهاردة: لو كتبت «الفلوس اللي في إيدك» بيتقسم المبلغ ده على الأيام الفاضلة؛ ولو سبتها فاضية بيقسم الفاضل المحسوب (الراتب ناقص الثابت ناقص المصروف السنوي المستحق ناقص اللي صرفته).<br><br>' +
-      'مفيش حساب، مفيش إعلانات، ومفيش أي اتصال بالإنترنت. الإصدار 1.0</p>' +
+      '<p class="about"><b>فاضل كام</b>: ميزانية شخصية بسيطة. الرقم الكبير هو الفاضل لك النهاردة: لو كتبت «الفلوس اللي في إيدك» بيتقسم المبلغ ده (بعد خصم الديون المستحقة) على الأيام الفاضلة؛ ولو سبتها فاضية بيقسم الفاضل المحسوب (الراتب ناقص الثابت ناقص المصروف السنوي المستحق ناقص الديون المستحقة ناقص اللي صرفته).<br><br>' +
+      'تقدر تعدّل أي بند دخلته في أي وقت: المصاريف، الديون، الفواتير، الأقساط، المصروف السنوي، والفلوس اللي في إيدك.<br><br>' +
+      'مفيش حساب، مفيش إعلانات، ومفيش أي اتصال بالإنترنت. الإصدار 1.1</p>' +
       '</div>';
 
     document.getElementById('view-settings').innerHTML = html;
   }
 
-  /* ---------------- شيت المصروف ---------------- */
+  /* ---------------- شيت المصروف (جديد أو تعديل) ---------------- */
+
+  /* اللي مفتوح دلوقتي في الشيت: مصروف جديد، أو تعديل مصروف موجود، أو دين */
+  var sheet = { kind: 'expense', id: null, cat: 'food' };
 
   function updateSheetPreview() {
     var el = document.getElementById('sh-preview');
@@ -537,39 +686,52 @@
     if (!el || !inp) { return; }
     var s = C.summary(S, new Date());
     var amt = parseNum(inp.value);
-    var basis = s.hasCash ? s.cash : s.remaining;
-    var after = basis - amt;
+    var old = 0;
+    if (sheet.kind === 'expense' && sheet.id) {
+      var cur = findExpense(sheet.id);
+      if (cur) { old = parseNum(cur.amount); }
+    }
+    var after = s.basis - (amt - old);
     var dailyAfter = s.daysLeft ? after / s.daysLeft : after;
     el.className = 'preview' + (after < 0 ? ' neg' : '');
-    if (!amt) {
+    if (!amt && !old) {
       el.innerHTML = 'فاضل لك النهاردة <b class="num">' + fmt(Math.trunc(s.dailyAllowance), 0) + '</b> ج.م · ' +
-        (s.hasCash ? 'في إيدك' : 'فاضل للشهر') + ' <b class="num">' + fmt(basis) + '</b> ج.م';
+        (s.hasCash ? 'في إيدك' : 'فاضل للشهر') + ' <b class="num">' + fmt(s.basis) + '</b> ج.م';
       return;
     }
     el.innerHTML = 'بعد الخصم: ' + (s.hasCash ? 'في إيدك' : 'فاضل للشهر') + ' <b class="num">' + fmt(after) + '</b> ج.م · النهاردة <b class="num">' + fmt(Math.trunc(dailyAfter), 0) + '</b> ج.م';
   }
 
-  function openSheet() {
+  /* id فاضي = مصروف جديد، id موجود = تعديل */
+  function openSheet(id) {
+    var e = id ? findExpense(id) : null;
+    sheet.kind = 'expense';
+    sheet.id = e ? e.id : null;
+    sheet.cat = e ? (e.cat || 'other') : (S.lastCat || 'food');
+    var when = e ? new Date(e.ts) : new Date();
     var el = document.getElementById('sheet');
     el.innerHTML = '<div class="backdrop" data-act="close-sheet"></div>' +
       '<div class="panel">' +
         '<div class="grip"></div>' +
-        '<p class="sheet-title">مصروف جديد</p>' +
-        '<div class="amount-box"><input id="sh-amt" type="text" inputmode="decimal" placeholder="0" autocomplete="off" aria-label="المبلغ"><span class="cur">ج.م</span></div>' +
+        '<p class="sheet-title">' + (e ? 'تعديل المصروف' : 'مصروف جديد') + '</p>' +
+        '<div class="amount-box"><input id="sh-amt" type="text" inputmode="decimal" placeholder="0" autocomplete="off" aria-label="المبلغ" value="' + (e ? fmt(e.amount) : '') + '"><span class="cur">ج.م</span></div>' +
         '<div class="quick">' + QUICK.map(function (q) {
           return '<button data-act="quick" data-v="' + q + '">+' + q + '</button>';
         }).join('') + '</div>' +
         '<div class="cats">' + CATS.map(function (c) {
-          return '<button data-act="cat" data-id="' + c.id + '"' + (c.id === S.lastCat ? ' class="on"' : '') + '><span class="e">' + c.e + '</span>' + c.name + '</button>';
+          return '<button data-act="cat" data-id="' + c.id + '"' + (c.id === sheet.cat ? ' class="on"' : '') + '><span class="e">' + c.e + '</span>' + c.name + '</button>';
         }).join('') + '</div>' +
-        '<input id="sh-note" type="text" placeholder="ملاحظة (اختياري)" autocomplete="off">' +
+        '<input id="sh-note" type="text" placeholder="ملاحظة (اختياري)" autocomplete="off" value="' + esc(e ? e.note : '') + '">' +
+        '<div class="field" style="margin-top:12px"><label>التاريخ</label>' +
+          '<input id="sh-date" type="date" value="' + ymd(when) + '"></div>' +
         '<div class="preview" id="sh-preview"></div>' +
-        '<button class="btn" data-act="save-expense">سجّل المصروف</button>' +
+        '<button class="btn" data-act="save-expense">' + (e ? 'حفظ التعديل' : 'سجّل المصروف') + '</button>' +
+        (e ? '<button class="btn danger" data-act="del-expense" data-id="' + e.id + '">امسح المصروف</button>' : '') +
       '</div>';
     el.hidden = false;
     updateSheetPreview();
     var inp = document.getElementById('sh-amt');
-    setTimeout(function () { try { inp.focus(); } catch (e) {} }, 80);
+    setTimeout(function () { try { inp.focus(); } catch (ex) {} }, 80);
   }
 
   function closeSheet() {
@@ -581,26 +743,117 @@
   function saveExpense() {
     var inp = document.getElementById('sh-amt');
     var note = document.getElementById('sh-note');
+    var dateInp = document.getElementById('sh-date');
     var amt = parseNum(inp ? inp.value : '');
     if (!(amt > 0)) {
       toast('اكتب المبلغ الأول');
       if (inp) { inp.focus(); }
       return;
     }
+    amt = Math.round(amt * 100) / 100;
+    var ts = (dateInp && dateInp.value) ? isoOfYmd(dateInp.value) : new Date().toISOString();
+    if (!ts) { ts = new Date().toISOString(); }
+    var text = note ? note.value.trim() : '';
+
+    var e = sheet.id ? findExpense(sheet.id) : null;
+    if (e) {
+      var old = parseNum(e.amount);
+      e.amount = amt;
+      e.cat = sheet.cat;
+      e.note = text;
+      e.ts = ts;
+      cashAdd(old - amt);
+      save();
+      closeSheet();
+      render();
+      toast('اتعدّل');
+      return;
+    }
+
     S.expenses.push({
       id: uid(),
-      ts: new Date().toISOString(),
-      amount: Math.round(amt * 100) / 100,
-      cat: S.lastCat || 'food',
-      note: note ? note.value.trim() : ''
+      ts: ts,
+      amount: amt,
+      cat: sheet.cat || 'food',
+      note: text
     });
-    if (S.cash !== '' && S.cash !== null && S.cash !== undefined) {
-      S.cash = Math.round((parseNum(S.cash) - amt) * 100) / 100;
-    }
+    S.lastCat = sheet.cat || 'food';
+    cashAdd(-amt);
     save();
     closeSheet();
     render();
     toast('اتسجل ' + fmt(amt) + ' ج.م');
+  }
+
+  /* ---------------- شيت الدين المؤجل ---------------- */
+
+  function openDebtSheet(id) {
+    var d = id ? findDebt(id) : null;
+    var s = C.summary(S, new Date());
+    var dueVal = d ? String(d.due || '').slice(0, 10) : ymdStamp(s.lastDay);
+    var el = document.getElementById('sheet');
+    el.innerHTML = '<div class="backdrop" data-act="close-sheet"></div>' +
+      '<div class="panel">' +
+        '<div class="grip"></div>' +
+        '<p class="sheet-title">' + (d ? 'تعديل الدين' : 'دين مؤجل جديد') + '</p>' +
+        '<div class="field"><label>الدين على إيه أو لمين</label>' +
+          '<input id="dt-name" type="text" placeholder="مثلاً: دين لخالد" autocomplete="off" value="' + esc(d ? d.name : '') + '"></div>' +
+        '<div class="field"><label>المبلغ</label>' +
+          '<div class="money-input"><input id="dt-amt" type="text" inputmode="decimal" placeholder="0" value="' + (d ? fmt(d.amount) : '') + '"><span class="suffix">ج.م</span></div></div>' +
+        '<div class="field"><label>ميعاد الاستحقاق</label>' +
+          '<input id="dt-due" type="date" value="' + dueVal + '">' +
+          '<p class="card-hint" style="margin:6px 0 0">لو سبت الميعاد فاضي، الدين بيتحسب مستحق دلوقتي وبيتخصم من المتاح على طول.</p></div>' +
+        '<label class="switch"><input type="checkbox" id="dt-paid"' + (d && d.paid ? ' checked' : '') + '> <span>متسجل إنه مدفوع</span></label>' +
+        '<p class="card-hint" style="margin:0 0 4px">لما تعلّمه مدفوع، بيتسجل مصروف بالمبلغ ده في يومه، وبطّل يتحسب من اللي عليك.</p>' +
+        '<button class="btn" data-act="save-debt" data-id="' + (d ? d.id : '') + '">حفظ</button>' +
+        (d ? '<button class="btn danger" data-act="del-debt" data-id="' + d.id + '">امسح الدين</button>' : '') +
+      '</div>';
+    el.hidden = false;
+    var inp = document.getElementById('dt-amt');
+    setTimeout(function () { try { inp.focus(); } catch (ex) {} }, 80);
+  }
+
+  function saveDebt(id) {
+    var nameEl = document.getElementById('dt-name');
+    var amtEl = document.getElementById('dt-amt');
+    var dueEl = document.getElementById('dt-due');
+    var paidEl = document.getElementById('dt-paid');
+    var amt = parseNum(amtEl ? amtEl.value : '');
+    if (!(amt > 0)) {
+      toast('اكتب مبلغ الدين');
+      if (amtEl) { amtEl.focus(); }
+      return;
+    }
+    amt = Math.round(amt * 100) / 100;
+    var name = (nameEl && nameEl.value.trim()) || 'دين';
+    var due = (dueEl && dueEl.value) ? dueEl.value : '';
+    var paid = !!(paidEl && paidEl.checked);
+
+    var d = id ? findDebt(id) : null;
+    if (!d) {
+      d = { id: uid(), name: name, amount: amt, due: due, paid: false };
+      S.debts.push(d);
+    } else {
+      d.name = name;
+      d.amount = amt;
+      d.due = due;
+    }
+
+    var wasPaid = !!d.paid;
+    if (paid && !wasPaid) {
+      d.paid = true;
+      addDebtExpense(d);
+    } else if (!paid && wasPaid) {
+      d.paid = false;
+      removeDebtExpense(d.id);
+    } else if (paid && wasPaid) {
+      syncDebtExpense(d);
+    }
+
+    save();
+    closeSheet();
+    render();
+    toast('اتحفظ');
   }
 
   /* ---------------- تأكيد وتوست ---------------- */
@@ -774,6 +1027,28 @@
 
     if (act === 'open-sheet') { openSheet(); return; }
     if (act === 'close-sheet') { closeSheet(); return; }
+    if (act === 'edit-expense') { openSheet(t.getAttribute('data-id')); return; }
+    if (act === 'add-debt') { openDebtSheet(null); return; }
+    if (act === 'edit-debt') { openDebtSheet(t.getAttribute('data-id')); return; }
+    if (act === 'save-debt') { saveDebt(t.getAttribute('data-id')); return; }
+
+    if (act === 'del-debt') {
+      var did = t.getAttribute('data-id');
+      var dd = findDebt(did);
+      ask({
+        title: 'تمسح الدين؟',
+        text: dd && dd.paid ? 'هيتشال من القايمة. المصروف اللي اتسجل وقت ما علّمته مدفوع هيفضل في المصاريف.' : 'هيتشال من القايمة ومن اللي عليك.',
+        ok: 'امسح',
+        onOk: function () {
+          S.debts = S.debts.filter(function (x) { return x.id !== did; });
+          save();
+          closeSheet();
+          render();
+          toast('اتمسح');
+        }
+      });
+      return;
+    }
 
     if (act === 'quick') {
       var inp = document.getElementById('sh-amt');
@@ -784,10 +1059,9 @@
     }
 
     if (act === 'cat') {
-      S.lastCat = t.getAttribute('data-id');
-      save();
+      sheet.cat = t.getAttribute('data-id');
       Array.prototype.forEach.call(document.querySelectorAll('.cats button'), function (b) {
-        b.classList.toggle('on', b.getAttribute('data-id') === S.lastCat);
+        b.classList.toggle('on', b.getAttribute('data-id') === sheet.cat);
       });
       return;
     }
@@ -806,10 +1080,16 @@
             if (e.id === eid) { gone = e; return false; }
             return true;
           });
-          if (gone && S.cash !== '' && S.cash !== null && S.cash !== undefined) {
-            S.cash = Math.round((parseNum(S.cash) + parseNum(gone.amount)) * 100) / 100;
+          if (gone) {
+            cashAdd(parseNum(gone.amount));
+            /* لو المصروف ده كان تسجيل دين مدفوع، الدين يرجع مستحق */
+            if (gone.debtId) {
+              var back = findDebt(gone.debtId);
+              if (back) { back.paid = false; }
+            }
           }
           save();
+          closeSheet();
           render();
           toast('اتمسح');
         }
@@ -831,12 +1111,17 @@
           var back = 0;
           S.expenses = S.expenses.filter(function (e) {
             var st = C.stampOf(new Date(e.ts));
-            if (st >= s.cycleStart && st < s.cycleEnd) { back += parseNum(e.amount); return false; }
+            if (st >= s.cycleStart && st < s.cycleEnd) {
+              back += parseNum(e.amount);
+              if (e.debtId) {
+                var dd = findDebt(e.debtId);
+                if (dd) { dd.paid = false; }
+              }
+              return false;
+            }
             return true;
           });
-          if (back && S.cash !== '' && S.cash !== null && S.cash !== undefined) {
-            S.cash = Math.round((parseNum(S.cash) + back) * 100) / 100;
-          }
+          cashAdd(back);
           save();
           render();
           toast('اتمسحت');
