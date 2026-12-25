@@ -61,25 +61,13 @@ jobs:
           echo "--- الملفات اللي دخلت الـ APK ---"
           find android/app/src/main/assets/www -type f -exec ls -l {} \;
 
-      # مفتاح توقيع ثابت بين التشغيلات، عشان النسخ الجديدة تتركب فوق القديمة
-      - name: استرجاع مفتاح التوقيع
-        uses: actions/cache@v4
-        with:
-          path: ~/.android/debug.keystore
-          key: fadelkam-debug-keystore-v1
-
-      - name: إنشاء مفتاح التوقيع لو مش موجود
+      # مفتاح التوقيع بقى في الريبو (android/app/fadelkam.keystore) ومربوط في build.gradle،
+      # فمفيش كاش ومفيش توليد جديد. لازم نتأكد إنه موجود قبل البناء.
+      - name: التأكد من مفتاح التوقيع
         run: |
           set -e
-          if [ ! -f "$HOME/.android/debug.keystore" ]; then
-            mkdir -p "$HOME/.android"
-            keytool -genkeypair -v -keystore "$HOME/.android/debug.keystore" \
-              -storepass android -keypass android -alias androiddebugkey \
-              -keyalg RSA -keysize 2048 -validity 10000 \
-              -dname "CN=Android Debug,O=Android,C=US"
-          else
-            echo "المفتاح موجود من تشغيل سابق"
-          fi
+          ls -l android/app/fadelkam.keystore
+          keytool -list -keystore android/app/fadelkam.keystore -storepass 'fadelkam-2026' | grep -i fadelkam
 
       - name: تجهيز Gradle
         uses: gradle/actions/setup-gradle@v4
@@ -105,6 +93,8 @@ jobs:
             exit 1
           fi
           unzip -l "$APK" | grep -E "assets/www|AndroidManifest|classes.dex" || true
+          echo "--- شهادة التوقيع (لازم تفضل زي ما هي في كل بناء) ---"
+          "$BT/apksigner" verify --print-certs "$APK" | grep -E "Signer #1 certificate (DN|SHA-256)" || true
 
       - name: رفع الـ APK كـ artifact
         uses: actions/upload-artifact@v4

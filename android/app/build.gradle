@@ -6,6 +6,25 @@ android {
     namespace 'com.madrepublic.fadelkam'
     compileSdk 34
 
+    /*
+     * مفتاح توقيع ثابت، متسجّل في الريبو نفسه.
+     * كل بناء لازم يتوقّع بنفس المفتاح ده، وإلا الأندرويد بيرفض يركّب النسخة الجديدة
+     * فوق اللي متسطّبة ("package conflicts with an existing package").
+     * مينفعش نعتمد على كاش الـ Actions: الكاش ممكن يقع أو يتغيّر، وساعتها كل التحديثات بتتكسر.
+     */
+    signingConfigs {
+        fadelkam {
+            storeFile file('fadelkam.keystore')
+            storePassword 'fadelkam-2026'
+            keyAlias 'fadelkam'
+            keyPassword 'fadelkam-2026'
+        }
+    }
+
+    if (!file('fadelkam.keystore').exists()) {
+        throw new GradleException('ملف التوقيع android/app/fadelkam.keystore مش موجود. من غيره كل التحديثات هتتكسر.')
+    }
+
     defaultConfig {
         applicationId "com.madrepublic.fadelkam"
         minSdk 24
@@ -15,8 +34,12 @@ android {
     }
 
     buildTypes {
+        debug {
+            signingConfig signingConfigs.fadelkam
+        }
         release {
             minifyEnabled false
+            signingConfig signingConfigs.fadelkam
         }
     }
 

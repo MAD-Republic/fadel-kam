@@ -53,7 +53,9 @@ https://mad-republic.github.io/fadel-kam/
 
 ## الـ APK
 
-كل push على `main` بيبني APK (debug) من نفس ملفات الموقع، والتوقيع محفوظ في كاش الـ Actions عشان التحديثات تتركب فوق بعضها.
+كل push على `main` بيبني APK (debug) من نفس ملفات الموقع.
+
+**التوقيع:** المفتاح في الريبو نفسه: `android/app/fadelkam.keystore` (alias `fadelkam`، والباسورد في `app/build.gradle`). كل بناء بيتوقّع بيه، عشان النسخ الجديدة تتركّب فوق القديمة. ما ينفعش نعتمد على كاش الـ Actions — الكاش ممكن يقع ووقتها كل التحديثات بتتكسر بـ «package conflicts with an existing package». لو المفتاح اتغيّر، أي جهاز متسطّب عليه نسخة قديمة لازم يتشال ويتسطّب من الأول مرة واحدة، وبعد كده التحديثات بتمشي عادي.
 
 آخر نسخة: https://github.com/MAD-Republic/fadel-kam/releases/download/apk-latest/fadel-kam-debug.apk
 
