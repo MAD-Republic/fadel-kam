@@ -94,7 +94,17 @@ jobs:
           fi
           unzip -l "$APK" | grep -E "assets/www|AndroidManifest|classes.dex" || true
           echo "--- شهادة التوقيع (لازم تفضل زي ما هي في كل بناء) ---"
-          "$BT/apksigner" verify --print-certs "$APK" | grep -E "Signer #1 certificate (DN|SHA-256)" || true
+          "$BT/apksigner" verify --print-certs "$APK" | grep -E "Signer #1 certificate" || true
+          CERT=$("$BT/apksigner" verify --print-certs "$APK" | grep "Signer #1 certificate SHA-256 digest:" | sed 's/.*digest: *//' | tr -d ' \r')
+          echo "SHA-256: [$CERT]"
+          EXPECTED_CERT="adf3da90238f287417409b5b3f59833031230a8f476ea9a70b918e9d5c69ffe4"
+          if [ "$CERT" != "$EXPECTED_CERT" ]; then
+            echo "شهادة التوقيع مختلفة عن المتوقع!"
+            echo "المتوقع: $EXPECTED_CERT"
+            echo "اللي طلع: $CERT"
+            echo "لو البناء كمّل، أي جهاز متسطّب عليه نسخة قديمة هيرفض التحديث. البناء بيقف هنا."
+            exit 1
+          fi
 
       - name: رفع الـ APK كـ artifact
         uses: actions/upload-artifact@v4
