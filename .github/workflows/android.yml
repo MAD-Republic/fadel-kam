@@ -94,8 +94,9 @@ jobs:
           fi
           unzip -l "$APK" | grep -E "assets/www|AndroidManifest|classes.dex" || true
           echo "--- شهادة التوقيع (لازم تفضل زي ما هي في كل بناء) ---"
-          "$BT/apksigner" verify --print-certs "$APK" | grep -E "Signer #1 certificate" || true
-          CERT=$("$BT/apksigner" verify --print-certs "$APK" | grep "Signer #1 certificate SHA-256 digest:" | sed 's/.*digest: *//' | tr -d ' \r')
+          CERTS=$("$BT/apksigner" verify --print-certs "$APK" 2>&1 || true)
+          echo "$CERTS" | head -20
+          CERT=$(echo "$CERTS" | grep -i "SHA-256 digest" | head -1 | sed 's/.*[Dd]igest: *//' | tr -d ' \r' | tr 'A-Z' 'a-z')
           echo "SHA-256: [$CERT]"
           EXPECTED_CERT="adf3da90238f287417409b5b3f59833031230a8f476ea9a70b918e9d5c69ffe4"
           if [ "$CERT" != "$EXPECTED_CERT" ]; then
