@@ -523,11 +523,20 @@
       paintUpdate();
       return;
     }
-    if (d.current) { UPD.current = d.current; }
-    var cur = UPD.current || {};
+    /* بناخد رقم النسخة من جافا بس لو جايب رقم فعلاً؛ رقم ناقص معناه منعرضش تحديث وهمي */
+    if (d.current && typeof d.current.versionCode === 'number' && d.current.versionCode > 0) {
+      UPD.current = d.current;
+    }
+    if (!UPD.current) { updVersion(); }
     UPD.latest = d;
-    var curCode = Number(cur.versionCode) || 0;
+    var curCode = UPD.current ? Number(UPD.current.versionCode) : NaN;
     var newCode = Number(d.latestVersionCode) || 0;
+    if (!isFinite(curCode) || curCode <= 0) {
+      UPD.state = 'error';
+      UPD.note = 'مش قادر أعرف رقم النسخة اللي عندك. اقفل التطبيق وافتحه وجرّب تاني.';
+      paintUpdate();
+      return;
+    }
     UPD.state = (newCode > curCode) ? 'available' : 'current';
     UPD.note = '';
     paintUpdate();
