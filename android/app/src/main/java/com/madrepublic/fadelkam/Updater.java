@@ -128,17 +128,32 @@ public class Updater {
                     HttpURLConnection c = (HttpURLConnection) new URL(apkUrl).openConnection();
                     c.setInstanceFollowRedirects(true);
                     c.setConnectTimeout(20000);
-                    c.setReadTimeout(40000);
+                    c.setReadTimeout(60000);
+                    c.setRequestProperty("Accept", "application/octet-stream");
                     c.connect();
                     int code = c.getResponseCode();
                     if (code != 200) { throw new Exception("HTTP " + code); }
+
+                    long total = c.getContentLength();
+                    long done = 0;
+                    int lastPct = -1;
 
                     InputStream in = c.getInputStream();
                     FileOutputStream fos = new FileOutputStream(out);
                     try {
                         byte[] buf = new byte[16384];
                         int n;
-                        while ((n = in.read(buf)) > 0) { fos.write(buf, 0, n); }
+                        while ((n = in.read(buf)) > 0) {
+                            fos.write(buf, 0, n);
+                            done += n;
+                            if (total > 0) {
+                                int pct = (int) (done * 100 / total);
+                                if (pct >= lastPct + 5) {
+                                    lastPct = pct;
+                                    post("onUpdateProgress", "{\"pct\":" + pct + "}");
+                                }
+                            }
+                        }
                         fos.flush();
                     } finally {
                         try { fos.close(); } catch (Exception ignored) { /* مقفول خلاص */ }
@@ -147,6 +162,7 @@ public class Updater {
                     }
 
                     if (out.length() < 100000L) { throw new Exception("file too small"); }
+                    post("onUpdateProgress", "{\"pct\":100}");
 
                     final File apk = out;
                     act.runOnUiThread(new Runnable() {

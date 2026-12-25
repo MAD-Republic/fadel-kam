@@ -358,5 +358,178 @@ check('فيه فلوس + دين: اليومي', d8.dailyAllowance, 4400 / 3);
 check('فيه فلوس + دين: الفلوس زي ما كتبها', d8.cash, 5400);
 check('فيه فلوس + دين: المحسوب لسه فيه الدين', d8.remaining, 6120);
 
+/* ================= سنة كاملة: شهور + بنود متكررة ================= */
+
+/*
+ * سنة حقيقية للتجربة (القبض 25، الراتب 12000):
+ *   - دين استلفته في شهر 12 (6000) وبسدده 1000 في الشهر لحد شهر 5 اللي بعده
+ *   - جمعية 500 في الشهر من يناير لحد ديسمبر، وبتقبض 6000 في مارس
+ *   - كريديت 800 كل شهر من يناير ولسه شغال
+ *   - مصاريف مدرسة 6000 في سبتمبر
+ *   - استلاف 5000 في نوفمبر (فلوس داخلة)
+ *   - مصاريف: دكتور 300 وعلاج 150 في ديسمبر، و500 في آخر نوفمبر
+ */
+function yearState() {
+  return {
+    salary: 12000,
+    payday: 25,
+    household: 'family',
+    people: 4,
+    children: [{ name: 'مالك', age: 12, cost: 600 }, { name: 'سفيان', age: 8, cost: 400 }],
+    childTotal: '',
+    fixed: [
+      { id: 'f1', name: 'كهربا', amount: 400, kind: 'bill' },
+      { id: 'f2', name: 'غاز', amount: 60, kind: 'bill' },
+      { id: 'f3', name: 'نت', amount: 300, kind: 'bill' },
+      { id: 'f4', name: 'موبايل', amount: 150, kind: 'bill' },
+      { id: 'f5', name: 'قسط التلاجة', amount: 1200, kind: 'installment' },
+      { id: 'f6', name: 'جمعية قديمة', amount: '', kind: 'gam3eya' },
+      { id: 'f7', name: 'خروجات', amount: 500, kind: 'side' }
+    ],
+    annual: [
+      { id: 'a1', name: 'رمضان', amount: 2000, month: 2 },
+      { id: 'a2', name: 'العيد', amount: 1500, month: 3 }
+    ],
+    debts: [{ id: 'd1', name: 'دين لخالد', amount: 3000, due: '2027-02-10' }],
+    plan: [
+      { id: 'p1', name: 'دين المطبخ', kind: 'installment', amount: 1000, day: 25, start: '2026-12', end: '2027-05', inAmount: 6000, inMonth: '2026-12' },
+      { id: 'p2', name: 'جمعية الشغل', kind: 'gam3eya', amount: 500, day: 1, start: '2026-01', end: '2026-12', inAmount: 6000, inMonth: '2026-03' },
+      { id: 'p3', name: 'كريديت', kind: 'credit', amount: 800, day: 10, start: '2026-01', end: '' },
+      { id: 'p4', name: 'مصاريف المدرسة', kind: 'custom', amount: 6000, day: 1, start: '2026-09', end: '2026-09' },
+      { id: 'p5', name: 'استلفت من عمي', kind: 'in', amount: 5000, day: 20, start: '2026-11', end: '' }
+    ],
+    monthStart: {},
+    expenses: [
+      { id: 'e1', ts: st(2026, 12, 26, 10).toISOString(), amount: 300, cat: 'health', note: 'دكتور' },
+      { id: 'e2', ts: st(2026, 12, 27, 10).toISOString(), amount: 150, cat: 'health', note: 'علاج' },
+      { id: 'e3', ts: st(2026, 11, 28, 10).toISOString(), amount: 500, cat: 'home', note: 'تصليح' }
+    ]
+  };
+}
+
+var NOW = st(2026, 12, 25);
+
+console.log('\n--- 12) مفاتيح الشهور ---');
+check('مفتاح الشهر', C.keyOf(2026, 11), '2026-12');
+check('الشهر اللي بعده', C.addKey('2026-12', 1), '2027-01');
+check('الشهر اللي فات', C.addKey('2026-01', -1), '2025-12');
+check('عدد شهور من ديسمبر لفبراير', C.keysBetween('2026-12', '2027-02'), 3);
+check('شهر النهاردة (25 ديسمبر 2026)', C.cycleKeyFor(yearState(), C.stampOf(NOW)), '2026-12');
+check('قبل يوم القبض بشهر: 24 ديسمبر', C.cycleKeyFor(yearState(), C.stampOf(st(2026, 12, 24))), '2026-11');
+var win12 = C.monthWindow(yearState(), '2026-12');
+check('بداية شهر 12', new Date(win12.start).toISOString().slice(0, 10), '2026-12-25');
+check('آخر يوم في شهر 12', new Date(win12.lastDay).toISOString().slice(0, 10), '2027-01-24');
+check('عدد أيام شهر 12', win12.days, 31);
+
+console.log('\n--- 13) البنود المتكررة: التوزيع على الشهور ---');
+var plan = C.planList(yearState());
+check('عدد البنود المتكررة', plan.length, 5);
+var dMonths = [];
+['2026-11', '2026-12', '2027-01', '2027-02', '2027-03', '2027-04', '2027-05', '2027-06'].forEach(function (k) {
+  var has = C.planLinesInMonth(yearState(), k).out.filter(function (l) { return l.id === 'p1'; }).length;
+  if (has) { dMonths.push(k); }
+});
+check('الدين بينزل في 6 شهور', dMonths.length, 6);
+check('أول شهر للدين', dMonths[0], '2026-12');
+check('آخر شهر للدين', dMonths[5], '2027-05');
+var payMonths = [];
+for (var mm = 0; mm < 12; mm++) {
+  var kk = C.keyOf(2026, mm);
+  var hasPay = C.planLinesInMonth(yearState(), kk).in.filter(function (l) { return l.id === 'p2'; }).length;
+  if (hasPay) { payMonths.push(kk); }
+}
+check('الجمعية بتتقبض في شهر واحد', payMonths.length, 1);
+check('شهر قبض الجمعية', payMonths[0], '2026-03');
+check('الكريديت في كل شهور السنة', (function () {
+  var n = 0;
+  for (var i = 0; i < 12; i++) {
+    n += C.planLinesInMonth(yearState(), C.keyOf(2026, i)).out.filter(function (l) { return l.id === 'p3'; }).length;
+  }
+  return n;
+})(), 12);
+check('مصاريف المدرسة في سبتمبر بس', (function () {
+  var n = 0;
+  for (var i = 0; i < 12; i++) {
+    n += C.planLinesInMonth(yearState(), C.keyOf(2026, i)).out.filter(function (l) { return l.id === 'p4'; }).length;
+  }
+  return n;
+})(), 1);
+
+console.log('\n--- 14) أرقام شهر ديسمبر 2026 (25 ديسمبر → 24 يناير) ---');
+var m12 = C.monthView(yearState(), '2026-12', NOW);
+check('داخل الشهر (راتب + قرض)', m12.inTotal, 18000);
+check('الثابت (فواتير + أقساط + جانبي + أطفال)', m12.fixedTotal, 2610 + 1000);
+check('السنوي في الشهر ده', m12.annualTotal, 0);
+check('الديون في الشهر ده', m12.debtsTotal, 0);
+check('البنود المتكررة الخارجة', m12.planOut, 2300);
+check('خارج الشهر', m12.outTotal, 5910);
+check('المتاح للشهر', m12.available, 18000 - 5910);
+check('اللي اتصرف فعلًا', m12.spent, 450);
+check('فاضل', m12.left, 18000 - 5910 - 450);
+check('الشهر الحالي', m12.isCurrent, true);
+check('باقي أيام', m12.daysLeft, 31);
+
+console.log('\n--- 15) شهر فات وشهر جاي ---');
+var m11 = C.monthView(yearState(), '2026-11', NOW);
+check('نوفمبر: داخل (راتب + استلاف)', m11.inTotal, 17000);
+check('نوفمبر: خارج', m11.outTotal, 3610 + 500 + 800);
+check('نوفمبر: اتصرف', m11.spent, 500);
+check('نوفمبر: شهر فات', m11.isPast, true);
+check('نوفمبر: مفيش أيام باقية', m11.daysLeft, 0);
+
+var mJan27 = C.monthView(yearState(), '2027-01', NOW);
+check('يناير 2027: شهر جاي', mJan27.isFuture, true);
+check('يناير 2027: دين لخالد (10 فبراير جوه الشهر)', mJan27.debtsTotal, 3000);
+check('يناير 2027: خارج (وفيه رمضان 2027)', mJan27.outTotal, 3610 + 1000 + 800 + 3000 + 2000);
+check('يناير 2027: المتاح', mJan27.available, 12000 - 10410);
+check('يناير 2027: اليومي على 31 يوم', mJan27.daily, (12000 - 10410) / 31);
+
+var mFeb27 = C.monthView(yearState(), '2027-02', NOW);
+check('فبراير 2027: مفيش ديون (اتحسبت في يناير)', mFeb27.debtsTotal, 0);
+
+var mSep = C.monthView(yearState(), '2026-09', NOW);
+check('سبتمبر: خارج فيه مصاريف المدرسة', mSep.outTotal, 3610 + 6000 + 500 + 800);
+var mMar = C.monthView(yearState(), '2026-03', NOW);
+check('مارس: داخل فيه قبض الجمعية', mMar.inTotal, 18000);
+var mFeb = C.monthView(yearState(), '2026-02', NOW);
+check('فبراير: العيد جوه الشهر ده', mFeb.annualTotal, 1500);
+var mJan = C.monthView(yearState(), '2026-01', NOW);
+check('يناير: رمضان جوه الشهر ده', mJan.annualTotal, 2000);
+
+console.log('\n--- 16) جدول السنة كلها ---');
+var y26 = C.yearView(yearState(), 2026, NOW);
+check('داخل السنة (١٢ راتب + قبض جمعية + استلاف + قرض)', y26.inTotal, 144000 + 6000 + 5000 + 6000);
+check('خارج السنة', y26.outTotal, 43320 + 3500 + 22600);
+check('المتاح من السنة', y26.availableTotal, 161000 - 69420);
+check('اللي اتصرف في السنة', y26.spentTotal, 950);
+check('فاضل من السنة', y26.leftTotal, 161000 - 69420 - 950);
+check('مجموع الشهور = إجمالي السنة (خارج)', y26.months.reduce(function (a, v) { return a + v.outTotal; }, 0), y26.outTotal);
+check('مجموع الشهور = إجمالي السنة (داخل)', y26.months.reduce(function (a, v) { return a + v.inTotal; }, 0), y26.inTotal);
+check('١٢ شهر', y26.months.length, 12);
+check('الشهر الحالي في الجدول', y26.currentMonth, 12);
+check('كل شهر متاحه = داخل - خارج', y26.months.every(function (v) { return Math.abs(v.available - (v.inTotal - v.outTotal)) < 1e-9; }), true);
+
+var y27 = C.yearView(yearState(), 2027, NOW);
+check('2027: داخل', y27.inTotal, 144000);
+check('2027: خارج (ثابت 43320 + كريديت 9600 + دين 5000 + سنوي 3500 + دين خالد 3000)', y27.outTotal, 43320 + 9600 + 5000 + 3500 + 3000);
+
+console.log('\n--- 17) الرئيسية بتشوف البنود المتكررة ---');
+var sh = C.summary(yearState(), NOW);
+check('المستحق في الدورة', sh.dueNow, 2300);
+check('المتاح بعد الثابت والمستحق', sh.spendable, 12000 + 6000 - 3610 - 2300);
+check('مصاريف الدورة', sh.spent, 450);
+check('فاضل لحد آخر الشهر', sh.remaining, 12090 - 450);
+check('مفيش تغيير على اليومي لو مفيش بنود', C.summary(baseState(), st(2026, 12, 22)).dailyAllowance, 7120 / 3);
+
+console.log('\n--- 18) بداية الشهر بالإيد ---');
+var ov = yearState();
+ov.monthStart['2026-12'] = '2026-12-28';
+var ow = C.monthWindow(ov, '2026-12');
+check('بداية متظبطة', new Date(ow.start).toISOString().slice(0, 10), '2026-12-28');
+check('عدد الأيام بعد التظبيط', ow.days, 28);
+check('26 ديسمبر بقى في شهر 11', C.cycleKeyFor(ov, C.stampOf(st(2026, 12, 26))), '2026-11');
+check('28 ديسمبر بقى في شهر 12', C.cycleKeyFor(ov, C.stampOf(st(2026, 12, 28))), '2026-12');
+check('المتاح اتغيّر مع البداية الجديدة', C.monthView(ov, '2026-12', st(2026, 12, 28)).isCurrent, true);
+
 console.log(fails === 0 ? '\nكل الاختبارات نجحت' : '\nفيه ' + fails + ' اختبار فشل');
 process.exit(fails === 0 ? 0 : 1);

@@ -274,7 +274,7 @@ input:focus, select:focus, textarea:focus { border-color: var(--accent); }
   background: rgba(13, 16, 20, .96);
   backdrop-filter: blur(12px);
   border-top: 1px solid var(--line);
-  display: grid; grid-template-columns: repeat(3, 1fr);
+  display: grid; grid-template-columns: repeat(4, 1fr);
   padding: 6px 0 calc(6px + env(safe-area-inset-bottom));
   z-index: 19;
 }
@@ -344,6 +344,124 @@ input:focus, select:focus, textarea:focus { border-color: var(--accent); }
 #sheet input#note { margin-top: 10px; }
 #sheet #sh-note { margin-top: 10px; }
 #sheet .btn.danger { margin-top: 10px; }
+
+/* ===== الشهور وجدول السنة ===== */
+.month-strip {
+  display: flex; align-items: center; justify-content: space-between;
+  width: 100%; padding: 10px 14px; margin: 0 0 12px;
+  background: var(--card); border: 1px solid var(--line); border-radius: 14px;
+  font-size: 13.5px; color: var(--muted);
+}
+.month-strip b { color: var(--text); font-weight: 700; }
+.month-strip .ms-go { color: var(--accent); font-weight: 600; font-size: 13px; }
+
+.year-nav {
+  display: flex; align-items: center; justify-content: space-between;
+  gap: 10px; margin-top: 10px;
+}
+.year-nav .yn, .month-head .yn {
+  width: 44px; height: 44px; flex: none;
+  border-radius: 13px; background: var(--card-2); border: 1px solid var(--line);
+  font-size: 19px; color: var(--text); display: grid; place-items: center;
+}
+.year-nav .yn:active, .month-head .yn:active { border-color: var(--accent); color: var(--accent); }
+.year-label { font-size: 15px; color: var(--muted); }
+.year-label b { color: var(--text); font-size: 17px; }
+
+.year-totals {
+  display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 12px;
+}
+.year-totals > div {
+  background: var(--card); border: 1px solid var(--line); border-radius: 14px;
+  padding: 10px 12px; text-align: center;
+}
+.year-totals span { display: block; color: var(--muted); font-size: 11.5px; margin-bottom: 2px; }
+.year-totals b { font-size: 15px; }
+
+.month-cards { display: flex; flex-direction: column; gap: 9px; }
+.month-card {
+  display: block; width: 100%; text-align: right;
+  background: var(--card); border: 1px solid var(--line); border-radius: 16px;
+  padding: 12px 14px; color: var(--text);
+}
+.month-card:active { background: var(--card-2); }
+.month-card.cur { border-color: rgba(47, 191, 113, .5); background: linear-gradient(160deg, #16261f 0%, var(--card) 70%); }
+.month-card.past { opacity: .9; }
+.mc-top { display: flex; align-items: center; gap: 8px; }
+.mc-top b { font-size: 15.5px; font-weight: 700; }
+.mc-badge {
+  font-size: 10.5px; padding: 2px 8px; border-radius: 99px;
+  background: var(--accent-soft); color: var(--accent); font-weight: 700;
+}
+.mc-badge.dim { background: var(--card-2); color: var(--muted); }
+.mc-badge.next { background: var(--warn-soft); color: var(--warn); }
+.mc-range { color: var(--muted); font-size: 11.5px; margin-top: 2px; }
+.mc-nums { display: flex; gap: 14px; margin-top: 6px; font-size: 12.5px; color: var(--muted); }
+.mc-nums b { color: var(--text); }
+.mc-net { margin-top: 5px; font-size: 13px; color: var(--muted); }
+.mc-net b { color: var(--accent); font-size: 15px; }
+.mc-net.neg b { color: var(--danger); }
+.mc-items { margin-top: 6px; display: flex; flex-wrap: wrap; gap: 6px; }
+.mc-items span {
+  font-size: 11.5px; color: var(--muted);
+  background: var(--card-2); border-radius: 8px; padding: 3px 8px;
+}
+.mc-items b { color: #cbd5e1; }
+.mc-items span.spent { background: var(--warn-soft); color: var(--warn); }
+.mc-items span.spent b { color: var(--warn); }
+.year-note { text-align: center; font-size: 12.5px; color: var(--muted); margin: 10px 0 0; }
+.year-note b { color: var(--text); }
+.year-note b.neg { color: var(--danger); }
+
+.month-head { display: flex; align-items: center; gap: 10px; margin-top: 6px; }
+.mh-mid { flex: 1; text-align: center; }
+.mh-mid > b { display: block; font-size: 18px; font-weight: 800; }
+.mh-mid .mc-badge { display: inline-block; margin-top: 3px; }
+.mh-range { display: block; color: var(--muted); font-size: 11.5px; margin-top: 3px; }
+.mh-links { text-align: center; font-size: 12.5px; color: var(--muted); margin: 8px 0 12px; }
+.mh-links a { color: var(--accent); text-decoration: none; cursor: pointer; }
+
+.month-line {
+  text-align: center; font-size: 13px; color: var(--muted);
+  margin: 12px 0 0; line-height: 1.8;
+}
+.month-line b { color: var(--text); }
+.month-line b.neg { color: var(--danger); }
+.num.neg { color: var(--danger); }
+.num.in { color: var(--accent); }
+
+.section-title .sub { color: var(--muted); font-size: 12.5px; font-weight: 500; }
+.line-row[data-act] { cursor: pointer; }
+.line-row[data-act]:active { background: var(--card-2); }
+.line-row .tick {
+  width: 30px; height: 30px; flex: none; border-radius: 10px;
+  background: var(--card-2); border: 1px solid var(--line); color: var(--muted);
+  font-size: 13px; font-weight: 800; display: grid; place-items: center;
+}
+.line-row .tick.on { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
+.line-row.done .what b, .line-row.done .amt { color: var(--muted); text-decoration: line-through; }
+
+.plan-row {
+  display: flex; align-items: center; gap: 10px; width: 100%;
+  text-align: right; padding: 11px 0; border-bottom: 1px solid var(--line);
+}
+.plan-row:last-of-type { border-bottom: 0; }
+.plan-row .pw { flex: 1; min-width: 0; }
+.plan-row .pw b { display: block; font-weight: 600; font-size: 14.5px; }
+.plan-row .pw span { display: block; color: var(--muted); font-size: 11.5px; }
+.plan-row .amt { font-weight: 700; font-size: 15px; white-space: nowrap; }
+.plan-row .amt.in { color: var(--accent); }
+
+.kind-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 6px; }
+.kind-grid button {
+  padding: 10px 6px; border-radius: 12px;
+  background: var(--card-2); border: 1px solid var(--line);
+  font-size: 12.5px; color: var(--text);
+}
+.kind-grid button.on { border-color: var(--accent); background: var(--accent-soft); color: #c8f5dc; font-weight: 700; }
+
+.upd-bar { height: 9px; background: var(--card-2); border-radius: 99px; overflow: hidden; margin: 4px 0 10px; }
+.upd-bar > i { display: block; height: 100%; background: var(--accent); border-radius: 99px; transition: width .25s; }
 
 /* ===== الديون المؤجلة ===== */
 .debt-row {

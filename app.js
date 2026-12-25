@@ -89,7 +89,7 @@
 
   function blank() {
     return {
-      v: 2,
+      v: 3,
       setupDone: false,
       salary: '',
       cash: '',
@@ -116,6 +116,8 @@
       ],
       expenses: [],
       debts: [],
+      plan: [],
+      monthStart: {},
       lastCat: 'food'
     };
   }
@@ -131,6 +133,9 @@
       if (!Array.isArray(s.children)) { s.children = []; }
       if (!Array.isArray(s.annual)) { s.annual = []; }
       if (!Array.isArray(s.debts)) { s.debts = []; }
+      if (!Array.isArray(s.plan)) { s.plan = []; }
+      if (!s.monthStart || typeof s.monthStart !== 'object' || Array.isArray(s.monthStart)) { s.monthStart = {}; }
+      s.v = 3;
       if (!s.lastCat) { s.lastCat = 'food'; }
       if (s.cash === undefined || s.cash === null) { s.cash = ''; }
       if (!s.household) { s.household = 'family'; }
@@ -163,6 +168,26 @@
   function findDebt(id) {
     for (var i = 0; i < S.debts.length; i++) { if (S.debts[i].id === id) { return S.debts[i]; } }
     return null;
+  }
+
+  function findPlan(id) {
+    var list = S.plan || [];
+    for (var i = 0; i < list.length; i++) { if (list[i].id === id) { return list[i]; } }
+    return null;
+  }
+
+  /* ---------------- مفاتيح الشهور ---------------- */
+
+  function monthKeyNow() { return C.cycleKeyFor(S, todayStamp()); }
+
+  function monthLabel(key) {
+    var p = C.keyParts(key);
+    return p ? MONTHS[p.m] + ' ' + p.y : '';
+  }
+
+  function keyYear(key) {
+    var p = C.keyParts(key);
+    return p ? p.y : new Date().getFullYear();
   }
 
   /* الفلوس اللي في إيده بتتظبط مع كل تسجيل أو تعديل أو مسح لمصروف */
@@ -447,7 +472,7 @@
   /* ---------------- تحديث التطبيق ---------------- */
 
   var APK_RELEASE_URL = 'https://github.com/MAD-Republic/fadel-kam/releases/latest';
-  var UPD = { state: 'idle', current: null, latest: null, note: '' };
+  var UPD = { state: 'idle', current: null, latest: null, note: '', pct: 0, resumed: false, pending: false };
 
   function nativeUpdater() {
     return (typeof window.AndroidUpdater !== 'undefined' && window.AndroidUpdater) ? window.AndroidUpdater : null;
@@ -470,7 +495,7 @@
     }
     var cur = updVersion();
     var curName = (cur && cur.versionName) ? cur.versionName : '';
-    var head = '<p class="card-hint">بيسأل GitHub على آخر نسخة، ولو فيه أحدث بينزّلها ويسطّبها فوق النسخة اللي عندك.' +
+    var head = '<p class="card-hint">بيسأل GitHub على آخر نسخة، ولو فيه أحدث بينزّلها ويسطّبها لوحده من غير أي دوسة تانية.' +
       (curName ? ' انت دلوقتي على نسخة <b class="num">' + esc(curName) + '</b>.' : '') + '</p>';
 
     if (UPD.state === 'checking') {
@@ -479,22 +504,24 @@
     if (UPD.state === 'available') {
       var ln = (UPD.latest && UPD.latest.latestVersionName) ? UPD.latest.latestVersionName : '';
       return head + '<p class="upd-line ok">فيه نسخة جديدة' +
-        (ln ? ' (<b class="num">' + esc(ln) + '</b>)' : '') + '.</p>' +
-        '<button class="btn" data-act="install-update">نزّل وسطّب</button>';
+        (ln ? ' (<b class="num">' + esc(ln) + '</b>)' : '') + '، بيبدأ التنزيل دلوقتي…</p>';
+    }
+    if (UPD.state === 'permission') {
+      return head + '<p class="upd-line warn">محتاج إذن «تسطيب تطبيقات غير معروفة» لفاضل كام، مرة واحدة بس. الإعدادات اتفتحت، فعّل الإذن وارجع للتطبيق والتنزيل هيكمل لوحده.</p>' +
+        (UPD.resumed ? '<button class="btn" data-act="install-update">كمّل التنزيل</button>' : '');
+    }
+    if (UPD.state === 'downloading') {
+      var pct = Math.max(0, Math.min(100, Math.round(UPD.pct || 0)));
+      return head +
+        '<div class="upd-bar"><i style="width:' + pct + '%"></i></div>' +
+        '<p class="upd-line">بينزّل النسخة الجديدة… <b class="num">' + pct + '٪</b></p>' +
+        '<p class="card-hint">سيبه لحد ما شاشة التسطيب تفتح لوحدها.</p>';
+    }
+    if (UPD.state === 'installing') {
+      return head + '<p class="upd-line ok">فتحت شاشة التسطيب، دوس «تثبيت» وخلاص.</p>';
     }
     if (UPD.state === 'current') {
       return head + '<p class="upd-line ok">انت على آخر نسخة.</p>' +
-        '<button class="btn ghost" data-act="check-update">تحقّق تاني</button>';
-    }
-    if (UPD.state === 'permission') {
-      return head + '<p class="upd-line warn">محتاج إذن «تسطيب تطبيقات غير معروفة» لفاضل كام. الإعدادات اتفتحت، فعّل الإذن وارجع للتطبيق وبعدين اضغط الزرار تاني.</p>' +
-        '<button class="btn" data-act="install-update">نزّل وسطّب</button>';
-    }
-    if (UPD.state === 'downloading') {
-      return head + '<p class="upd-line">بينزّل النسخة الجديدة… سيبه لحد ما شاشة التسطيب تفتح.</p>';
-    }
-    if (UPD.state === 'installing') {
-      return head + '<p class="upd-line ok">فتحت شاشة التسطيب. كمّل «تثبيت» من هناك.</p>' +
         '<button class="btn ghost" data-act="check-update">تحقّق تاني</button>';
     }
     if (UPD.state === 'error') {
@@ -537,20 +564,58 @@
       paintUpdate();
       return;
     }
-    UPD.state = (newCode > curCode) ? 'available' : 'current';
     UPD.note = '';
-    paintUpdate();
+    if (newCode > curCode) {
+      /* فيه أحدث: التنزيل يبدأ على طول، مش مستني دوسة تانية */
+      UPD.state = 'available';
+      UPD.pct = 0;
+      UPD.pending = true;
+      UPD.resumed = false;
+      paintUpdate();
+      startInstall();
+    } else {
+      UPD.state = 'current';
+      UPD.pending = false;
+      paintUpdate();
+    }
+  };
+
+  function startInstall() {
+    var n = nativeUpdater();
+    if (!n) { toast('التحديث للتطبيق على الموبايل بس'); return; }
+    try { n.install(); } catch (e) {
+      UPD.state = 'error';
+      UPD.note = 'مش قادر أبدأ التنزيل.';
+      paintUpdate();
+    }
+  }
+
+  /* نسبة التنزيل من جافا */
+  window.onUpdateProgress = function (raw) {
+    var d = null;
+    try { d = JSON.parse(raw); } catch (e) { d = null; }
+    if (!d || typeof d.pct !== 'number') { return; }
+    UPD.pct = d.pct;
+    if (UPD.state === 'downloading' || UPD.state === 'available') {
+      UPD.state = 'downloading';
+      paintUpdate();
+    }
   };
 
   window.onUpdateInstall = function (raw) {
     var d = null;
     try { d = JSON.parse(raw); } catch (e) { d = null; }
     var st = (d && d.state) ? d.state : 'error';
-    if (st === 'downloading' || st === 'installing' || st === 'permission') {
+    if (st === 'downloading') {
+      UPD.state = 'downloading';
+      UPD.pct = 0;
+      UPD.note = '';
+    } else if (st === 'installing' || st === 'permission') {
       UPD.state = st;
       UPD.note = '';
     } else {
       UPD.state = 'error';
+      UPD.pending = false;
       UPD.note = 'التنزيل ما كملش. جرّب تاني، ولو فضل بيفشل نزّل النسخة من صفحة الإصدارات.';
     }
     paintUpdate();
@@ -610,6 +675,11 @@
       '<div class="top-date">' + dayLabel(s.today) + ' · ' + (s.household === 'single' ? 'فرد' : s.people + ' أفراد') + '</div>' +
       '</div>';
 
+    var curKey = monthKeyNow();
+    html += '<button class="month-strip" data-act="go-months">' +
+      '<span>شهر <b>' + monthLabel(curKey) + '</b></span>' +
+      '<span class="ms-go">الجدول السنوي ‹</span></button>';
+
     if (s.level === 'over') {
       html += '<div class="banner over"><span class="ico">⚠️</span><div>خلصت المتاح للشهر كله. متأخر بـ <b>' + money(s.overBy) + ' ج.م</b>. قلل الصرف أو راجع الثابت.</div></div>';
     } else if (s.level === 'today-over') {
@@ -656,6 +726,22 @@
         html += '<div class="mini-item due-item">' +
           '<span class="emoji">💳</span><span class="what"><b>' + esc(d.name) + '</b><span' + (d.overdue ? ' style="color:#f0605a"' : '') + '>' + when + '</span></span>' +
           '<span class="amt num">' + fmt(d.amount) + '</span></div>';
+      });
+      s.planItems.forEach(function (p) {
+        html += '<div class="mini-item due-item" data-act="edit-plan" data-id="' + p.id + '">' +
+          '<span class="emoji">🔁</span><span class="what"><b>' + esc(p.name) + '</b><span>' + kindLabel(p.kind) + ' · يوم ' + p.day + '</span></span>' +
+          '<span class="amt num">' + fmt(p.amount) + '</span></div>';
+      });
+      html += '</div>';
+    }
+
+    if (s.planInItems.length) {
+      html += '<div class="section-title"><span>داخل الدورة دي</span><span class="sub num">+' + fmt(s.planIn) + '</span></div><div class="mini-list">';
+      s.planInItems.forEach(function (p) {
+        html += '<div class="mini-item" data-act="edit-plan" data-id="' + p.id + '">' +
+          '<span class="emoji">' + (p.payout ? '🎁' : '💵') + '</span>' +
+          '<span class="what"><b>' + esc(p.name) + '</b><span>' + (p.payout ? 'قبض' : 'فلوس داخلة') + '</span></span>' +
+          '<span class="amt num in">+' + fmt(p.amount) + '</span></div>';
       });
       html += '</div>';
     }
@@ -769,6 +855,13 @@
 
     html += annualCard();
     html += debtsCard();
+
+    html += '<div class="card">' +
+      '<div class="card-title">الشهور والجدول</div>' +
+      '<p class="card-hint">جدول سنة كاملة، وكل بند متكرر (دين بأقساط، جمعية، كريديت) بيتوزّع على شهوره لوحده.</p>' +
+      '<button class="btn ghost" data-act="go-months">افتح الشهور والجدول</button>' +
+      '</div>';
+
     html += updateCard();
 
     html += '<div class="card">' +
@@ -786,6 +879,467 @@
       '</div>';
 
     document.getElementById('view-settings').innerHTML = html;
+  }
+
+  /* ---------------- الشهور وجدول السنة ---------------- */
+
+  var mnav = { view: 'year', year: null, key: null };
+
+  function mnavInit() {
+    var k = monthKeyNow();
+    if (!mnav.key) { mnav.key = k; }
+    if (!mnav.year) { mnav.year = keyYear(k); }
+  }
+
+  var KIND_LABEL = { installment: 'قسط', gam3eya: 'جمعية', credit: 'كريديت', custom: 'متكرر', in: 'داخل', bill: 'فاتورة', side: 'جانبي', kids: 'أطفال' };
+
+  function kindLabel(kind) { return KIND_LABEL[kind] || 'بند'; }
+
+  function planRangeText(p) {
+    if (p.kind === 'in') { return 'شهر ' + monthLabel(p.start); }
+    if (!p.end) { return 'من ' + monthLabel(p.start) + ' ولسه شغال'; }
+    if (p.end === p.start) { return 'شهر ' + monthLabel(p.start); }
+    return 'من ' + monthLabel(p.start) + ' لحد ' + monthLabel(p.end);
+  }
+
+  function planRowHtml(p) {
+    var incoming = (p.kind === 'in');
+    var main = (incoming ? '+' : '') + fmt(p.amount);
+    var extra = (p.inAmount && !incoming) ? ' · داخل ' + fmt(p.inAmount) + ' في ' + monthLabel(p.inMonth) : '';
+    return '<button class="plan-row" data-act="edit-plan" data-id="' + p.id + '">' +
+      '<span class="pw"><b>' + esc(p.name) + '</b>' +
+      '<span>' + kindLabel(p.kind) + ' · ' + planRangeText(p) + extra + '</span></span>' +
+      '<span class="amt num' + (incoming ? ' in' : '') + '">' + main + '</span></button>';
+  }
+
+  function monthCardHtml(v) {
+    var cls = 'month-card' + (v.isCurrent ? ' cur' : '') + (v.isPast ? ' past' : '');
+    var badge = v.isCurrent ? '<span class="mc-badge">الشهر الحالي</span>'
+      : (v.isPast ? '<span class="mc-badge dim">فات</span>' : '');
+    var net = v.isPast ? v.left : v.available;
+    var netLbl = v.isPast ? 'اللي فضل' : 'فاضل';
+    var items = [];
+    for (var i = 0; i < v.outLines.length && items.length < 3; i++) {
+      var l = v.outLines[i];
+      if (l.src === 'fixed' || l.src === 'kids') { continue; }
+      items.push(l);
+    }
+    if (v.spent > 0) {
+      items.push({ src: 'expense', name: 'مسجل فعلًا', amount: v.spent });
+    }
+    var itemsHtml = items.length ? '<div class="mc-items">' + items.map(function (l) {
+      var cls = l.src === 'expense' ? ' class="spent"' : '';
+      return '<span' + cls + '>' + esc(l.name) + ' <b class="num">' + fmt(l.amount) + '</b></span>';
+    }).join('') + '</div>' : '';
+    return '<button class="' + cls + '" data-act="open-month" data-key="' + v.key + '">' +
+      '<div class="mc-top"><b>' + MONTHS[v.m] + '</b>' + badge + '</div>' +
+      '<div class="mc-range">' + dayLabel(v.start) + ' → ' + dayLabel(v.lastDay) + '</div>' +
+      '<div class="mc-nums"><span>داخل <b class="num">' + fmt(v.inTotal) + '</b></span>' +
+        '<span>خارج <b class="num">' + fmt(v.outTotal) + '</b></span></div>' +
+      '<div class="mc-net' + (net < 0 ? ' neg' : '') + '">' + netLbl + ' <b class="num">' + fmt(net) + '</b> ج.م</div>' +
+      itemsHtml + '</button>';
+  }
+
+  function yearHtml(year) {
+    var y = C.yearView(S, year, new Date());
+    var html = '<div class="view-head"><h1>الشهور</h1><p>كل شهر لوحده، وكل التزام في الشهر اللي بيتحسب فيه.</p></div>';
+
+    html += '<div class="year-nav">' +
+      '<button class="yn" data-act="year-prev" aria-label="السنة اللي فاتت">→</button>' +
+      '<div class="year-label">سنة <b class="num">' + year + '</b></div>' +
+      '<button class="yn" data-act="year-next" aria-label="السنة الجاية">←</button>' +
+      '</div>';
+
+    html += '<div class="year-totals">' +
+      '<div><span>داخل السنة</span><b class="num">' + fmt(y.inTotal) + '</b></div>' +
+      '<div><span>خارج السنة</span><b class="num">' + fmt(y.outTotal) + '</b></div>' +
+      '<div><span>فاضل من السنة</span><b class="num' + (y.availableTotal < 0 ? ' neg' : '') + '">' + fmt(y.availableTotal) + '</b></div>' +
+      '</div>';
+    if (y.spentTotal > 0) {
+      html += '<p class="year-note">المسجل فعلًا في السنة: <b class="num">' + fmt(y.spentTotal) + '</b> ج.م · ' +
+        'اللي فضل بعد اللي اتصرف: <b class="num' + (y.leftTotal < 0 ? ' neg' : '') + '">' + fmt(y.leftTotal) + '</b> ج.م</p>';
+    }
+
+    html += '<div class="section-title"><span>الجدول</span><span class="sub">اضغط على أي شهر يفتح</span></div>';
+    html += '<div class="month-cards">' + y.months.map(monthCardHtml).join('') + '</div>';
+
+    var list = C.planList(S);
+    html += '<div class="card">' +
+      '<div class="card-title">البنود المتكررة</div>' +
+      '<p class="card-hint">اكتب البند مرة واحدة: من شهر إيه ولحد شهر إيه، وبيتوزّع على شهوره لوحده. في صفحة كل شهر فيه ✓ جنب البند: لما تدوسها بيتسجل مصروف في يومه ويتشال من المستحق.</p>' +
+      (list.length ? list.map(planRowHtml).join('') : '<p class="card-hint" style="margin:10px 0 0">مفيش بنود متكررة لسه.</p>') +
+      '<button class="add-row" data-act="add-plan">+ أضف بند متكرر</button>' +
+      '</div>';
+    return html;
+  }
+
+  function lineRow(l, key, paid) {
+    var icon = { fixed: '📌', kids: '👦', annual: '📅', debt: '💳', plan: '🔁', salary: '💰' }[l.src] || '•';
+    var meta = '';
+    if (l.src === 'annual') { meta = 'مصروف سنوي · ' + MONTHS[(l.month || 1) - 1]; }
+    else if (l.src === 'debt') { meta = l.undated ? 'مستحق دلوقتي' : (l.overdue ? 'متأخر من ' + dayLabel(l.due) : 'مستحق ' + dayLabel(l.due)); }
+    else if (l.src === 'plan') { meta = kindLabel(l.kind) + ' · يوم ' + l.day; }
+    else if (l.src === 'fixed') { meta = kindLabel(l.kind) + ' · كل شهر'; }
+    else if (l.src === 'kids') { meta = 'كل شهر'; }
+    else if (l.src === 'salary') { meta = 'دخل الشهر'; }
+    var act = '';
+    if (l.src === 'plan') { act = ' data-act="edit-plan" data-id="' + l.id + '"'; }
+    else if (l.src === 'debt') { act = ' data-act="edit-debt" data-id="' + l.id + '"'; }
+    var neg = l.src === 'debt' && l.overdue;
+    var tick = '';
+    if (l.src === 'plan' && key) {
+      tick = paid
+        ? '<button class="tick on" data-act="unpay-plan" data-id="' + l.id + '" data-key="' + key + '" aria-label="رجّع البند">✓</button>'
+        : '<button class="tick" data-act="pay-plan" data-id="' + l.id + '" data-key="' + key + '" aria-label="علّمه خلص">✓</button>';
+    }
+    return '<div class="mini-item due-item line-row' + (paid ? ' done' : '') + '"' + act + '>' +
+      '<span class="emoji">' + icon + '</span>' +
+      '<span class="what"><b>' + esc(l.name) + '</b><span' + (neg ? ' style="color:#f0605a"' : '') + '>' + meta + '</span></span>' +
+      '<span class="amt num">' + fmt(l.amount) + '</span>' + tick + '</div>';
+  }
+
+  /* تاريخ الحادثة جوه الشهر: يوم البند في الشهر الميلادي اللي بيقع جوه الدورة */
+  function planOccurrenceStamp(key, day) {
+    var w = C.monthWindow(S, key);
+    var p = C.partsOf(w.start);
+    var d0 = C.clampDay(day);
+    var t;
+    if (d0 >= p.d) {
+      var dim = new Date(Date.UTC(p.y, p.m + 1, 0)).getUTCDate();
+      t = new Date(p.y, p.m, Math.min(d0, dim), 12, 0, 0);
+    } else {
+      var n = new Date(p.y, p.m + 1, 1, 12, 0, 0);
+      var dim2 = new Date(Date.UTC(n.getFullYear(), n.getMonth() + 1, 0)).getUTCDate();
+      t = new Date(n.getFullYear(), n.getMonth(), Math.min(d0, dim2), 12, 0, 0);
+    }
+    if (t.getTime() > Date.now()) { return new Date().toISOString(); }
+    return t.toISOString();
+  }
+
+  function monthPageHtml(key) {
+    var v = C.monthView(S, key, new Date());
+    if (!v) { return '<div class="empty">الشهر ده مش معروف.</div>'; }
+
+    var badge = v.isCurrent ? '<span class="mc-badge">الشهر الحالي</span>'
+      : (v.isPast ? '<span class="mc-badge dim">شهر فات</span>' : '<span class="mc-badge next">شهر جاي</span>');
+
+    var html = '<div class="month-head">' +
+      '<button class="yn" data-act="month-prev" aria-label="الشهر اللي فات">→</button>' +
+      '<div class="mh-mid"><b>' + MONTHS[v.m] + ' <span class="num">' + v.y + '</span></b>' + badge +
+        '<span class="mh-range">' + dayLabel(v.start) + ' → ' + dayLabel(v.lastDay) + ' · <span class="num">' + v.days + '</span> يوم</span></div>' +
+      '<button class="yn" data-act="month-next" aria-label="الشهر الجاي">←</button>' +
+      '</div>';
+
+    html += '<p class="mh-links"><a data-act="back-year">رجوع للجدول</a> · <a data-act="edit-month-start" data-key="' + key + '">' +
+      (v.override ? 'بداية الشهر متظبطة بالإيد' : 'تعديل بداية الشهر') + '</a></p>';
+
+    if (v.isPast) {
+      html += '<div class="hero' + (v.left < 0 ? ' neg' : '') + '">' +
+        '<div class="hero-label">صرفت في الشهر ده</div>' +
+        '<div class="hero-amount"><span class="v">' + fmt(v.spent, 0) + '</span><span class="cur">ج.م</span></div>' +
+        '<div class="hero-sub">المتاح كان <b class="num">' + fmt(v.available) + '</b> ج.م · ' +
+          (v.left < 0 ? 'زيادة ' : 'فضل ') + '<b class="num">' + fmt(Math.abs(v.left)) + '</b> ج.م</div>' +
+        '<div class="hero-day">اللي سجلته فعلًا في <b class="num">' + v.days + '</b> يوم</div></div>';
+    } else if (v.isCurrent) {
+      var s = C.summary(S, new Date());
+      html += '<div class="hero' + (s.dailyAllowance < -0.005 ? ' neg' : '') + '">' +
+        '<div class="hero-label">فاضل لك النهاردة</div>' +
+        '<div class="hero-amount"><span class="v">' + fmt(Math.trunc(s.dailyAllowance), 0) + '</span><span class="cur">ج.م</span></div>' +
+        '<div class="hero-sub">' + heroSub(s) + '</div>' +
+        '<div class="hero-day">يوم <b class="num">' + s.dayIndex + '</b> من <b class="num">' + s.cycleDays + '</b> · ' + (s.daysLeft === 1 ? 'آخر يوم' : 'فاضل ' + daysText(s.daysLeft)) + '</div></div>';
+    } else {
+      html += '<div class="hero' + (v.daily < -0.005 ? ' neg' : '') + '">' +
+        '<div class="hero-label">فاضل لك في اليوم لو مشيت على الخطة</div>' +
+        '<div class="hero-amount"><span class="v">' + fmt(Math.trunc(v.daily), 0) + '</span><span class="cur">ج.م</span></div>' +
+        '<div class="hero-sub">المتاح للشهر <b class="num">' + fmt(v.available) + '</b> ج.م على <b class="num">' + v.days + '</b> يوم</div>' +
+        '<div class="hero-day">شهر جاي: الأرقام دي خطة مش مصاريف</div></div>';
+    }
+
+    html += '<div class="stats">' +
+      '<div class="stat"><div class="stat-label">داخل الشهر</div>' +
+        '<div class="stat-value num">' + fmt(v.inTotal) + ' <small>ج.م</small></div>' +
+        '<div class="stat-label">الراتب' + (v.planIn > 0 ? ' + داخل ' + fmt(v.planIn) : '') + '</div></div>' +
+      '<div class="stat"><div class="stat-label">خارج الشهر</div>' +
+        '<div class="stat-value num">' + fmt(v.outTotal) + ' <small>ج.م</small></div>' +
+        '<div class="stat-label">ثابت ' + fmt(v.fixedTotal) + ' · مستحق ' + fmt(v.annualTotal + v.debtsTotal + v.planOut) + '</div></div>' +
+      '</div>';
+
+    html += '<p class="month-line">المتاح للشهر <b class="num">' + fmt(v.available) + '</b> ج.م · ' +
+      'صرفت <b class="num">' + fmt(v.spent) + '</b> ج.م · ' +
+      'فاضل <b class="num' + (v.left < 0 ? ' neg' : '') + '">' + fmt(v.left) + '</b> ج.م</p>';
+
+    if (v.outLines.length) {
+      html += '<div class="section-title"><span>خارج الشهر</span><span class="sub num">' + fmt(v.outTotal) + '</span></div>';
+      html += '<div class="mini-list">' + v.outLines.map(function (l) { return lineRow(l, key, false); }).join('') + '</div>';
+    }
+
+    if (v.paidLines.length) {
+      html += '<div class="section-title"><span>خلصان في الشهر ده</span><span class="sub num">' + fmt(v.paidLines.reduce(function (a, l) { return a + l.amount; }, 0)) + '</span></div>';
+      html += '<div class="mini-list">' + v.paidLines.map(function (l) { return lineRow(l, key, true); }).join('') + '</div>';
+    }
+
+    if (v.inLines.length) {
+      html += '<div class="section-title"><span>داخل الشهر</span><span class="sub num">' + fmt(v.inTotal) + '</span></div>';
+      html += '<div class="mini-list">' + v.inLines.map(function (l) {
+        return '<div class="mini-item due-item line-row">' +
+          '<span class="emoji">' + (l.src === 'salary' ? '💰' : '🎁') + '</span>' +
+          '<span class="what"><b>' + esc(l.name) + '</b><span>' + (l.src === 'salary' ? 'دخل الشهر' : (l.payout ? 'قبض' : 'فلوس داخلة')) + '</span></span>' +
+          '<span class="amt num in">+' + fmt(l.amount) + '</span></div>';
+      }).join('') + '</div>';
+    }
+
+    html += '<div class="section-title"><span>المسجل فعلًا</span><span class="sub num">' + fmt(v.spent) + '</span></div>';
+    if (!v.expenses.length) {
+      html += '<div class="mini-list"><div class="empty" style="padding:22px 16px">مفيش مصاريف مسجلة في الشهر ده.</div></div>';
+    } else {
+      html += '<div class="mini-list">' + v.expenses.map(function (e) {
+        var c = catOf(e.cat);
+        return '<div class="mini-item due-item line-row" data-act="edit-expense" data-id="' + e.id + '">' +
+          '<span class="emoji">' + c.e + '</span>' +
+          '<span class="what"><b>' + esc(c.name) + '</b><span>' + (e.name ? esc(e.name) : dayLabel(e.when)) + '</span></span>' +
+          '<span class="amt num">' + fmt(e.amount) + '</span></div>';
+      }).join('') + '</div>';
+    }
+
+    return html;
+  }
+
+  function renderMonths() {
+    mnavInit();
+    var el = document.getElementById('view-months');
+    if (!el) { return; }
+    el.innerHTML = (mnav.view === 'month') ? monthPageHtml(mnav.key) : yearHtml(mnav.year);
+  }
+
+  function goMonth(key) {
+    mnav.key = key;
+    mnav.view = 'month';
+    view = 'months';
+    applyTab();
+    renderMonths();
+    window.scrollTo(0, 0);
+  }
+
+  function goYear() {
+    mnav.view = 'year';
+    mnav.year = keyYear(mnav.key || monthKeyNow());
+    renderMonths();
+    window.scrollTo(0, 0);
+  }
+
+  /* ---------------- شيت البند المتكرر ---------------- */
+
+  var planDraft = null;
+
+  function monthSelect(id, key) {
+    var p = C.keyParts(key) || C.keyParts(monthKeyNow());
+    var out = '<select id="' + id + '-m" aria-label="الشهر">';
+    for (var i = 0; i < 12; i++) {
+      out += '<option value="' + (i + 1) + '"' + (i === p.m ? ' selected' : '') + '>' + MONTHS[i] + '</option>';
+    }
+    out += '</select><select id="' + id + '-y" aria-label="السنة">';
+    var y0 = new Date().getFullYear();
+    var from = Math.min(y0 - 2, p.y - 1), to = Math.max(y0 + 2, p.y + 1);
+    for (var y = from; y <= to; y++) {
+      out += '<option value="' + y + '"' + (y === p.y ? ' selected' : '') + '>' + y + '</option>';
+    }
+    return out + '</select>';
+  }
+
+  function defaultPlanName(kind) {
+    return { installment: 'قسط', gam3eya: 'جمعية', credit: 'كريديت', custom: 'مصروف متكرر', in: 'فلوس داخلة' }[kind] || 'بند';
+  }
+
+  function openPlanSheet(id) {
+    var p = id ? findPlan(id) : null;
+    var k = mnav.key || monthKeyNow();
+    planDraft = p ? {
+      id: p.id,
+      kind: p.kind || 'installment',
+      name: p.name || '',
+      amount: (p.amount === '' || p.amount == null) ? '' : p.amount,
+      day: C.clampDay(p.day || S.payday),
+      start: C.keyOk(p.start) || k,
+      end: C.keyOk(p.end) || '',
+      inAmount: (p.inAmount === '' || p.inAmount == null) ? '' : p.inAmount,
+      inMonth: C.keyOk(p.inMonth) || '',
+      note: p.note || ''
+    } : {
+      id: null, kind: 'installment', name: '', amount: '',
+      day: C.clampDay(S.payday), start: k, end: '', inAmount: '', inMonth: '', note: ''
+    };
+    paintPlanSheet();
+  }
+
+  function paintPlanSheet() {
+    var d = planDraft;
+    var isIn = d.kind === 'in';
+    var hasInLeg = d.kind === 'installment' || d.kind === 'gam3eya';
+    var kinds = [
+      { k: 'installment', t: 'قسط أو دين' },
+      { k: 'gam3eya', t: 'جمعية' },
+      { k: 'credit', t: 'كريديت' },
+      { k: 'custom', t: 'مصروف متكرر' },
+      { k: 'in', t: 'فلوس داخلة' }
+    ];
+
+    var html = '<div class="backdrop" data-act="close-sheet"></div>' +
+      '<div class="panel">' +
+        '<div class="grip"></div>' +
+        '<p class="sheet-title">' + (d.id ? 'تعديل البند' : 'بند متكرر جديد') + '</p>' +
+        '<div class="kind-grid">' + kinds.map(function (x) {
+          return '<button data-act="plan-kind" data-kind="' + x.k + '"' + (x.k === d.kind ? ' class="on"' : '') + '>' + x.t + '</button>';
+        }).join('') + '</div>' +
+        '<div class="field"><label>الاسم</label>' +
+          '<input id="pl-name" type="text" autocomplete="off" placeholder="' + defaultPlanName(d.kind) + '" value="' + esc(d.name) + '"></div>' +
+        '<div class="field"><label>' + (isIn ? 'المبلغ اللي دخل' : 'المبلغ كل شهر') + '</label>' +
+          '<div class="money-input"><input id="pl-amt" type="text" inputmode="decimal" placeholder="0" value="' + (d.amount === '' ? '' : fmt(d.amount)) + '"><span class="suffix">ج.م</span></div></div>';
+
+    if (!isIn) {
+      html += '<div class="field"><label>بيتحسب يوم كام في الشهر</label>' +
+        '<select id="pl-day" aria-label="اليوم">';
+      for (var dd = 1; dd <= 31; dd++) {
+        html += '<option value="' + dd + '"' + (Number(d.day) === dd ? ' selected' : '') + '>يوم ' + dd + '</option>';
+      }
+      html += '</select></div>';
+    }
+
+    html += '<div class="field"><label>' + (isIn ? 'في شهر' : 'من شهر') + '</label>' +
+      '<div class="row-2">' + monthSelect('pl-s', d.start) + '</div></div>';
+
+    if (!isIn) {
+      html += '<div class="field" id="pl-end-field"><label>لحد شهر</label>' +
+        '<div class="row-2">' + monthSelect('pl-e', d.end || d.start) + '</div>' +
+        '<label class="switch"><input type="checkbox" id="pl-open"' + (d.end ? '' : ' checked') + '> <span>من غير آخر شهر (شغال على طول)</span></label></div>';
+    }
+
+    if (hasInLeg) {
+      html += '<div class="field"><label>' + (d.kind === 'gam3eya' ? 'قبض الجمعية (اختياري)' : 'قرض استلمته (اختياري)') + '</label>' +
+        '<div class="money-input"><input id="pl-inamt" type="text" inputmode="decimal" placeholder="0" value="' + (d.inAmount === '' ? '' : fmt(d.inAmount)) + '"><span class="suffix">ج.م</span></div>' +
+        '<div class="row-2" style="margin-top:8px">' + monthSelect('pl-i', d.inMonth || d.start) + '</div>' +
+        '<p class="card-hint" style="margin:6px 0 0">' + (d.kind === 'gam3eya' ? 'المبلغ اللي هتقبضه، وفي أي شهر.' : 'المبلغ اللي دخل في إيدك، وفي أي شهر.') + '</p></div>';
+    }
+
+    html += '<div class="preview" id="pl-preview"></div>' +
+      '<button class="btn" data-act="save-plan" data-id="' + (d.id || '') + '">حفظ</button>' +
+      (d.id ? '<button class="btn danger" data-act="del-plan" data-id="' + d.id + '">امسح البند</button>' : '') +
+      '</div>';
+
+    var el = document.getElementById('sheet');
+    el.innerHTML = html;
+    el.hidden = false;
+    syncPlanSheet();
+  }
+
+  /* يقرا اللي مكتوب في الشيت ويحفظه في المسودة */
+  function readPlanDraft() {
+    if (!planDraft) { return; }
+    var name = document.getElementById('pl-name');
+    var amt = document.getElementById('pl-amt');
+    var day = document.getElementById('pl-day');
+    var inAmt = document.getElementById('pl-inamt');
+    if (name) { planDraft.name = name.value; }
+    if (amt) { planDraft.amount = parseNum(amt.value); }
+    if (day) { planDraft.day = Number(day.value) || 1; }
+    if (inAmt) { planDraft.inAmount = parseNum(inAmt.value); }
+    var sm = document.getElementById('pl-s-m'), sy = document.getElementById('pl-s-y');
+    if (sm && sy) { planDraft.start = sy.value + '-' + pad2(Number(sm.value)); }
+    var em = document.getElementById('pl-e-m'), ey = document.getElementById('pl-e-y');
+    if (em && ey) { planDraft.end = ey.value + '-' + pad2(Number(em.value)); }
+    var open = document.getElementById('pl-open');
+    if (open && open.checked) { planDraft.end = ''; }
+    var im = document.getElementById('pl-i-m'), iy = document.getElementById('pl-i-y');
+    if (im && iy) { planDraft.inMonth = iy.value + '-' + pad2(Number(im.value)); }
+  }
+
+  /* يقفل الحقول اللي مش ليها لازمة ويحدّث المعاينة */
+  function syncPlanSheet() {
+    var d = planDraft;
+    if (!d) { return; }
+    var open = document.getElementById('pl-open');
+    var em = document.getElementById('pl-e-m'), ey = document.getElementById('pl-e-y');
+    if (open && em && ey) {
+      em.disabled = open.checked;
+      ey.disabled = open.checked;
+    }
+    var pv = document.getElementById('pl-preview');
+    if (!pv) { return; }
+    var amt = parseNum((document.getElementById('pl-amt') || {}).value);
+    var inAmt = parseNum((document.getElementById('pl-inamt') || {}).value);
+    var start = d.start;
+    var end = d.end;
+    if (d.kind === 'in') {
+      pv.innerHTML = amt > 0 ? 'هيدخل <b class="num">' + fmt(amt) + '</b> ج.م في ' + monthLabel(start) : 'اكتب المبلغ.';
+      return;
+    }
+    var parts = [];
+    if (amt > 0) {
+      if (end) {
+        var n = C.keysBetween(start, end);
+        parts.push('<b class="num">' + n + '</b> شهر × <b class="num">' + fmt(amt) + '</b> = <b class="num">' + fmt(amt * n) + '</b> ج.م');
+      } else {
+        parts.push('<b class="num">' + fmt(amt) + '</b> ج.م كل شهر من ' + monthLabel(start) + ' ولسه شغال');
+      }
+    }
+    if (inAmt > 0 && d.inMonth) {
+      parts.push('داخل <b class="num">' + fmt(inAmt) + '</b> ج.م في ' + monthLabel(d.inMonth));
+    }
+    pv.innerHTML = parts.length ? parts.join(' · ') : 'اكتب المبلغ.';
+  }
+
+  function savePlan(id) {
+    readPlanDraft();
+    var d = planDraft;
+    if (!d) { return; }
+    var amt = Math.round(parseNum(d.amount) * 100) / 100;
+    var inAmt = Math.round(parseNum(d.inAmount) * 100) / 100;
+    if (!(amt > 0) && !(inAmt > 0)) { toast('اكتب المبلغ'); return; }
+
+    var item = id ? findPlan(id) : null;
+    if (!item) { item = { id: uid() }; S.plan.push(item); }
+    item.kind = d.kind;
+    item.name = (d.name || '').trim() || defaultPlanName(d.kind);
+    item.amount = amt;
+    item.day = C.clampDay(d.day);
+    item.start = C.keyOk(d.start) || monthKeyNow();
+    item.end = (d.kind === 'in') ? item.start : (C.keyOk(d.end) || '');
+    if (item.end && item.end < item.start) { item.end = item.start; }
+    item.inAmount = (d.kind === 'installment' || d.kind === 'gam3eya') ? inAmt : 0;
+    item.inMonth = item.inAmount ? (C.keyOk(d.inMonth) || item.start) : '';
+    item.inDay = item.day;
+    item.note = d.note || '';
+
+    /* الجمعية الشهرية القديمة في «الثابت» بتتحسب كل شهر لوحدها؛ لو حولناها لبند متكرر
+       بنصفّرها عشان الجمعية ما تتحسبش مرتين */
+    var zeroed = false;
+    if (item.kind === 'gam3eya') {
+      var g = fixedOf('gam3eya')[0];
+      if (g && parseNum(g.amount) > 0) { g.amount = ''; zeroed = true; }
+    }
+
+    save();
+    closeSheet();
+    render();
+    toast(zeroed ? 'اتحفظ · شلت الجمعية من الثابت عشان متتحسبش مرتين' : 'اتحفظ');
+  }
+
+  /* ---------------- بداية الشهر بالإيد ---------------- */
+
+  function openMonthStartSheet(key) {
+    var w = C.monthWindow(S, key);
+    var el = document.getElementById('sheet');
+    el.innerHTML = '<div class="backdrop" data-act="close-sheet"></div>' +
+      '<div class="panel">' +
+        '<div class="grip"></div>' +
+        '<p class="sheet-title">بداية شهر ' + monthLabel(key) + '</p>' +
+        '<p class="card-hint">الأصل إن الشهر بيبدأ يوم القبض (<span class="num">' + C.clampPayday(S.payday) + '</span>). لو الشهر ده بدأ يوم تاني، ظبطه من هنا.</p>' +
+        '<div class="field"><label>أول يوم في الشهر</label>' +
+          '<input id="ms-date" type="date" value="' + ymdStamp(w.start) + '"></div>' +
+        '<div class="preview">الشهر: <b>' + dayLabel(w.start) + ' → ' + dayLabel(w.lastDay) + '</b> · <b class="num">' + w.days + '</b> يوم</div>' +
+        '<button class="btn" data-act="save-month-start" data-key="' + key + '">حفظ</button>' +
+        (w.override ? '<button class="btn ghost" data-act="clear-month-start" data-key="' + key + '">رجّع ليوم القبض</button>' : '') +
+      '</div>';
+    el.hidden = false;
   }
 
   /* ---------------- شيت المصروف (جديد أو تعديل) ---------------- */
@@ -1056,12 +1610,28 @@
     var t = ev.target;
     if (!t) { return; }
     if (t.id === 'sh-amt') { updateSheetPreview(); return; }
+    if (t.id && t.id.indexOf('pl-') === 0) { readPlanDraft(); syncPlanSheet(); return; }
     handleField(t, false);
   });
 
   document.addEventListener('change', function (ev) {
     var t = ev.target;
     if (!t) { return; }
+    if (t.id === 'pl-e-m' || t.id === 'pl-e-y') {
+      /* لو اختار آخر شهر بنفسه، نشيل علامة «من غير آخر شهر» */
+      var op = document.getElementById('pl-open');
+      if (op && op.checked) { op.checked = false; }
+      readPlanDraft();
+      syncPlanSheet();
+      return;
+    }
+    if (t.id && t.id.indexOf('pl-') === 0) { readPlanDraft(); syncPlanSheet(); return; }
+    if (t.id === 'ms-date') {
+      var t2 = C.dueStamp(t.value);
+      var pv = document.querySelector('#sheet .preview');
+      if (t2 != null && pv) { pv.innerHTML = 'أول يوم: <b>' + dayLabel(t2) + '</b>'; }
+      return;
+    }
     handleField(t, true);
   });
 
@@ -1143,6 +1713,9 @@
       if (!nu) { toast('التحديث للتطبيق على الموبايل بس'); return; }
       UPD.state = 'checking';
       UPD.note = '';
+      UPD.pct = 0;
+      UPD.pending = false;
+      UPD.resumed = false;
       paintUpdate();
       try { nu.check(); } catch (e) {
         UPD.state = 'error';
@@ -1152,14 +1725,105 @@
       return;
     }
 
-    if (act === 'install-update') {
-      var ni = nativeUpdater();
-      if (!ni) { toast('التحديث للتطبيق على الموبايل بس'); return; }
-      try { ni.install(); } catch (e) {
-        UPD.state = 'error';
-        UPD.note = 'مش قادر أبدأ التنزيل.';
-        paintUpdate();
-      }
+    if (act === 'install-update') { startInstall(); return; }
+
+    if (act === 'go-months') { setTab('months'); goYear(); return; }
+
+    if (act === 'year-prev') { mnav.year = mnav.year - 1; renderMonths(); window.scrollTo(0, 0); return; }
+    if (act === 'year-next') { mnav.year = mnav.year + 1; renderMonths(); window.scrollTo(0, 0); return; }
+    if (act === 'open-month') { goMonth(t.getAttribute('data-key')); return; }
+    if (act === 'back-year') { goYear(); return; }
+    if (act === 'month-prev') { goMonth(C.addKey(mnav.key, -1)); return; }
+    if (act === 'month-next') { goMonth(C.addKey(mnav.key, 1)); return; }
+
+    if (act === 'add-plan') { openPlanSheet(null); return; }
+    if (act === 'edit-plan') { openPlanSheet(t.getAttribute('data-id')); return; }
+    if (act === 'save-plan') { savePlan(t.getAttribute('data-id')); return; }
+
+    if (act === 'plan-kind') {
+      readPlanDraft();
+      planDraft.kind = t.getAttribute('data-kind');
+      paintPlanSheet();
+      return;
+    }
+
+    if (act === 'del-plan') {
+      var pid = t.getAttribute('data-id');
+      ask({
+        title: 'تمسح البند؟',
+        text: 'هيتشال من الجدول ومن الشهور الجاية. المصاريف اللي سجلتها بنفسك مش هتتأثر.',
+        ok: 'امسح',
+        onOk: function () {
+          S.plan = S.plan.filter(function (x) { return x.id !== pid; });
+          save();
+          closeSheet();
+          render();
+          toast('اتمسح');
+        }
+      });
+      return;
+    }
+
+    if (act === 'pay-plan') {
+      var pk = t.getAttribute('data-key');
+      var pl = findPlan(t.getAttribute('data-id'));
+      if (!pl) { return; }
+      var pamt = parseNum(pl.amount);
+      if (!(pamt > 0)) { return; }
+      var pstamp = planOccurrenceStamp(pk, pl.day);
+      var pex = {
+        id: uid(), ts: pstamp, amount: Math.round(pamt * 100) / 100,
+        cat: 'other', note: pl.name || 'بند', planId: pl.id, planMonth: pk
+      };
+      S.expenses.push(pex);
+      cashAdd(-pex.amount);
+      pl.paid = pl.paid || {};
+      pl.paid[pk] = pex.id;
+      save();
+      render();
+      toast('اتسجل مصروف ' + fmt(pex.amount) + ' ج.م');
+      return;
+    }
+
+    if (act === 'unpay-plan') {
+      var uk = t.getAttribute('data-key');
+      var up = findPlan(t.getAttribute('data-id'));
+      if (!up) { return; }
+      var back = 0;
+      S.expenses = S.expenses.filter(function (e) {
+        if (e.planId === up.id && e.planMonth === uk) { back += parseNum(e.amount); return false; }
+        return true;
+      });
+      if (up.paid) { delete up.paid[uk]; }
+      cashAdd(back);
+      save();
+      render();
+      toast('البند رجع مستحق');
+      return;
+    }
+
+    if (act === 'edit-month-start') { openMonthStartSheet(t.getAttribute('data-key')); return; }
+
+    if (act === 'save-month-start') {
+      var mk = t.getAttribute('data-key');
+      var di = document.getElementById('ms-date');
+      var val = di && di.value ? di.value : '';
+      if (!/^\d{4}-\d{1,2}-\d{1,2}$/.test(val)) { toast('اختار التاريخ'); return; }
+      S.monthStart[mk] = val;
+      save();
+      closeSheet();
+      render();
+      toast('بداية الشهر اتظبطت');
+      return;
+    }
+
+    if (act === 'clear-month-start') {
+      var ck = t.getAttribute('data-key');
+      delete S.monthStart[ck];
+      save();
+      closeSheet();
+      render();
+      toast('رجع ليوم القبض');
       return;
     }
 
@@ -1224,6 +1888,11 @@
             if (gone.debtId) {
               var back = findDebt(gone.debtId);
               if (back) { back.paid = false; }
+            }
+            /* ولو كان تسجيل بند متكرر، البند يرجع مستحق */
+            if (gone.planId) {
+              var backPlan = findPlan(gone.planId);
+              if (backPlan && backPlan.paid) { delete backPlan.paid[gone.planMonth]; }
             }
           }
           save();
@@ -1306,12 +1975,13 @@
     document.getElementById('tabbar').hidden = false;
     renderHome();
     renderExpenses();
+    renderMonths();
     renderSettings();
     applyTab();
   }
 
   function applyTab() {
-    ['home', 'expenses', 'settings'].forEach(function (name) {
+    ['home', 'expenses', 'months', 'settings'].forEach(function (name) {
       var el = document.getElementById('view-' + name);
       if (el) { el.hidden = (name !== view); }
     });
@@ -1328,7 +1998,20 @@
   }
 
   document.addEventListener('visibilitychange', function () {
-    if (!document.hidden) { render(); }
+    if (document.hidden) { return; }
+    render();
+    /* رجع من شاشة الإذن أو من شاشة التسطيب: نكمّل لوحدنا، مش محتاجين دوسة */
+    var n = nativeUpdater();
+    if (!n) { return; }
+    if (UPD.state === 'permission' && UPD.pending && !UPD.resumed) {
+      UPD.resumed = true;
+      setTimeout(function () { startInstall(); }, 400);
+    } else if (UPD.state === 'installing') {
+      UPD.current = null;
+      UPD.state = 'checking';
+      paintUpdate();
+      try { n.check(); } catch (e) { /* مش مشكلة */ }
+    }
   });
 
   render();
